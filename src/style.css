@@ -1050,12 +1050,18 @@ header.top.sub .back svg {
   flex-direction: column;
   /* exactly the window, not 100dvh: with Android's gesture bar the app is drawn under it, and
      100dvh came out taller than the window, so the finish (nothing to drag there) scrolled */
+  /* the whole window is the table (a thrown card leaves it at the screen's edge, never a column's);
+     the bar, the pile and the buttons keep to a phone's width */
   position: fixed;
   inset: 0;
-  max-width: 596px; /* #app's width with its side padding */
-  margin: 0 auto;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overflow: clip; /* not hidden: that can still be scrolled (scrollIntoView), and a raised card spills over */
+}
+.study > .study-top,
+.study > .controls {
+  width: 100%;
+  max-width: 596px; /* #app's width with its side padding */
+  margin-inline: auto;
 }
 /* a soft pool of light on the table; moves against the shadows when the phone tilts */
 .glow {
@@ -1077,6 +1083,7 @@ header.top.sub .back svg {
   justify-content: space-between;
   gap: 8px;
   padding: 14px 18px 4px;
+  margin-bottom: 10px;
   color: var(--on-table-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1292,10 +1299,16 @@ header.top.sub .back svg {
   position: relative;
   z-index: 2; /* a card held or thrown passes over the buttons */
   flex: 1;
-  margin: 10px 18px 14px;
+  align-self: center;
+  width: min(100% - 36px, 560px);
+  /* on a phone the card takes the room there is; on a tablet it stays card-sized,
+     in the middle of the table (free room goes around it, the buttons stay at the bottom) */
+  max-height: 720px;
+  margin: auto 0;
   min-height: 300px;
   isolation: isolate;
 }
+
 .pile-shadow {
   position: absolute;
   inset: 2px;
@@ -1373,8 +1386,18 @@ header.top.sub .back svg {
 .flashcard {
   touch-action: none;
   cursor: grab;
-  perspective: 2400px; /* far away: a raised edge grows a little, not over the whole screen */
   will-change: transform;
+}
+/* held, the card comes a little closer: a transition, so WebKit runs it on the compositor
+   (a scale written every frame made it redraw the whole card each frame: src/ui/body.ts) */
+.hold {
+  position: absolute;
+  inset: 0;
+  perspective: 2400px; /* far away: a raised edge grows a little, not over the whole screen */
+  transition: transform 0.16s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+.flashcard.held .hold {
+  transform: scale(1.025);
 }
 .flashcard:active {
   cursor: grabbing;
@@ -1681,6 +1704,7 @@ header.top.sub .back svg {
 }
 .controls {
   position: relative;
+  margin-top: 14px;
   padding: 0 18px 22px;
 }
 .ratings {

@@ -474,7 +474,7 @@ class Table {
     const lip = (geom: "front" | "back", side: HTMLElement) => h("div", { class: `lip ${geom}${side.classList.contains("known") ? " known" : ""}` }, h("div", { class: "shade" }));
     const flipper = h("div", { class: "flipper" }, f.front, f.back, lip("front", f.front), lip("back", f.back), h("div", { class: "rim l" }), h("div", { class: "rim r" }));
     const stamps = { good: h("div", { class: "stamp good" }, "got it"), again: h("div", { class: "stamp again" }, "again"), easy: h("div", { class: "stamp easy" }, "easy") };
-    const el = h("div", { class: "flashcard" }, shadow, flipper, stamps.good, stamps.again, stamps.easy);
+    const el = h("div", { class: "flashcard" }, h("div", { class: "hold" }, shadow, flipper, stamps.good, stamps.again, stamps.easy));
     el.style.zIndex = "20";
     this.pile.append(el);
     const body = new Body(el, this.pile.offsetWidth, this.pile.offsetHeight, shRest, shLift);
@@ -574,7 +574,8 @@ class Table {
     const settle = () => {
       const { x, y, r } = body.home;
       body.unpivot();
-      body.spring({ x, y, r, lift: 0, s: 1 }, { k: 380, c: 22, onFrame: () => ink(body.x - x, body.y - y) });
+      body.held(false);
+      body.spring({ x, y, r, lift: 0 }, { k: 380, c: 22, onFrame: () => ink(body.x - x, body.y - y) });
     };
 
     const commit = async (dir: Dir, vx: number, vy: number, thrown = false) => {
@@ -589,13 +590,14 @@ class Table {
         // Back under the pile: out to the side, then tucked beneath, into the bottom spot.
         const bottom = this.n + this.left;
         const t = this.pose(bottom);
-        body.spring({ x: -body.w * 0.78, y: body.y + 6, r: body.r - 7, lift: 1, s: 1.02 }, { k: 520, c: 34 });
+        body.spring({ x: -body.w * 0.78, y: body.y + 6, r: body.r - 7, lift: 1 }, { k: 520, c: 34 });
         el.style.zIndex = "19";
         setTimeout(() => {
           el.style.zIndex = "1"; // under every sheet, over the pile's shadow
           for (const st of Object.values(stamps)) st.animate([{ opacity: st.style.opacity }, { opacity: 0 }], { duration: 250, fill: "forwards" });
           body.unpivot();
-          body.spring({ x: t.x, y: t.y, r: t.r, lift: 0, s: 1 }, {
+          body.held(false);
+          body.spring({ x: t.x, y: t.y, r: t.r, lift: 0 }, {
             k: 260,
             c: 26,
             done: () => {
@@ -631,7 +633,8 @@ class Table {
       body.unpivot();
       body.px = 0;
       body.py = body.h * 0.3;
-      body.spring({ lift: 1, s: 1.025 }, { k: 900, c: 50 });
+      body.held(true);
+      body.spring({ lift: 1 }, { k: 900, c: 50 });
       void commit(dir, dir === 2 ? 0 : dir * 1.6, dir === 2 ? -2.2 : -0.25);
     };
 
@@ -652,7 +655,8 @@ class Table {
       } catch {
         /* synthetic or already released */
       }
-      body.spring({ lift: 1, s: 1.025 }, { k: 700, c: 40 });
+      body.held(true);
+      body.spring({ lift: 1 }, { k: 700, c: 40 });
     });
     el.addEventListener("pointermove", (e) => {
       if (!down) return;
@@ -707,7 +711,8 @@ class Table {
           // Back in its spot at once, so the zoom aims at where the print rests.
           body.stop();
           body.unpivot();
-          Object.assign(body, body.home, { lift: 0, s: 1 });
+          Object.assign(body, body.home, { lift: 0 });
+          body.held(false, true);
           body.render();
           zoomInto(fine, body.home.r);
         }

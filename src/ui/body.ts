@@ -1,6 +1,10 @@
-// A card you can hold: position, turn, scale and lift, moved by springs or
-// thrown. It turns around the point you hold (px, py from its centre), like
-// paper does, without moving its transform origin.
+// A card you can hold: position, turn and lift, moved by springs or thrown.
+// It turns around the point you hold (px, py from its centre), like paper
+// does, without moving its transform origin. Held, it grows a little closer
+// (`held`): a CSS transition on an inner element, never a scale written per
+// frame, because WebKit redraws a layer at every new scale of its transform,
+// and the card's answer side (picture, tiny print, blurred shadows) took many
+// frames to redraw on an iPad.
 
 export interface Pose {
   x: number;
@@ -8,14 +12,13 @@ export interface Pose {
   r: number;
 }
 
-type Key = "x" | "y" | "r" | "s" | "lift";
+type Key = "x" | "y" | "r" | "lift";
 
 export class Body {
   x = 0;
   y = 0;
   /** Turn, degrees. */
   r = 0;
-  s = 1;
   /** 0 resting on the table, 1 picked up (the shadow grows). */
   lift = 0;
   /** Grab point relative to the centre, in the card's own frame. */
@@ -42,12 +45,23 @@ export class Body {
   render(): void {
     const a = (this.r * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     const tx = this.x + this.px - (this.px * c - this.py * s), ty = this.y + this.py - (this.px * s + this.py * c);
-    this.el.style.transform = `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px) rotate(${this.r.toFixed(3)}deg) scale(${this.s.toFixed(4)})`;
+    this.el.style.transform = `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px) rotate(${this.r.toFixed(3)}deg)`;
     const l = Math.max(0, Math.min(1, this.lift));
     if (l !== this.lastLift) {
       this.lastLift = l;
       this.shLift.style.opacity = String(l);
       this.shRest.style.opacity = String(1 - l);
+    }
+  }
+
+  /** Picked up (a little closer) or put down; `now`: without growing or shrinking into it. */
+  held(on: boolean, now = false): void {
+    const hold = this.el.firstElementChild as HTMLElement | null;
+    if (now && hold) hold.style.transition = "none";
+    this.el.classList.toggle("held", on);
+    if (now && hold) {
+      void hold.offsetWidth;
+      hold.style.transition = "";
     }
   }
 
