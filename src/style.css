@@ -1386,19 +1386,10 @@ header.top.sub .back svg {
 .flashcard {
   touch-action: none;
   cursor: grab;
+  perspective: 2400px; /* far away: a raised edge grows a little, not over the whole screen */
   will-change: transform;
 }
-/* held, the card comes a little closer: a transition, so WebKit runs it on the compositor
-   (a scale written every frame made it redraw the whole card each frame: src/ui/body.ts) */
-.hold {
-  position: absolute;
-  inset: 0;
-  perspective: 2400px; /* far away: a raised edge grows a little, not over the whole screen */
-  transition: transform 0.16s cubic-bezier(0.3, 0.7, 0.4, 1);
-}
-.flashcard.held .hold {
-  transform: scale(1.025);
-}
+
 .flashcard:active {
   cursor: grabbing;
 }
@@ -1420,39 +1411,10 @@ header.top.sub .back svg {
   pointer-events: none;
   will-change: opacity, translate;
 }
-/* Filled, not box-shadow: a box-shadow is empty inside its box, and when the
-   turning card moves its shadow down (turn.ts) that empty inside shows under
-   the card as the outline of a bigger one. Each layer is the card's shape,
-   offset and blurred as box-shadow "0 y b" would be (blur = b / 2). */
-.sh::before,
-.sh::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.sh.rest::before {
-  background: rgb(var(--shadow) / 0.22);
-  transform: translateY(1px);
-  filter: blur(0.5px);
-}
-.sh.rest::after {
-  background: rgb(var(--shadow) / 0.18);
-  transform: translateY(3px);
-  filter: blur(3.5px);
-}
+/* the shadows themselves are canvases drawn once (src/ui/shadow.ts): a CSS blur
+   is redrawn at every new scale, and the turning card narrows its shadow every frame */
 .sh.lift {
   opacity: 0;
-}
-.sh.lift::before {
-  background: rgb(var(--shadow) / 0.16);
-  transform: translateY(6px);
-  filter: blur(4px);
-}
-.sh.lift::after {
-  background: rgb(var(--shadow) / 0.28);
-  transform: translateY(24px);
-  filter: blur(22px);
 }
 .flipper {
   position: absolute;

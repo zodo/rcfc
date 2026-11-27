@@ -32,6 +32,7 @@ import { h, ICON_PEN, ICON_SPEAK, toast } from "../ui/h";
 import { relight } from "../ui/light";
 import { haptic, seeded } from "../ui/paper";
 import { cutout, livePicture } from "../ui/picture";
+import { cardShadow } from "../ui/shadow";
 import { finePrint, zoomed, zoomInto } from "../ui/fineprint";
 import { EDGE, Turn } from "../ui/turn";
 import { languages, lastLanguage, rememberLanguage } from "./languages";
@@ -474,10 +475,12 @@ class Table {
     const lip = (geom: "front" | "back", side: HTMLElement) => h("div", { class: `lip ${geom}${side.classList.contains("known") ? " known" : ""}` }, h("div", { class: "shade" }));
     const flipper = h("div", { class: "flipper" }, f.front, f.back, lip("front", f.front), lip("back", f.back), h("div", { class: "rim l" }), h("div", { class: "rim r" }));
     const stamps = { good: h("div", { class: "stamp good" }, "got it"), again: h("div", { class: "stamp again" }, "again"), easy: h("div", { class: "stamp easy" }, "easy") };
-    const el = h("div", { class: "flashcard" }, h("div", { class: "hold" }, shadow, flipper, stamps.good, stamps.again, stamps.easy));
+    const el = h("div", { class: "flashcard" }, shadow, flipper, stamps.good, stamps.again, stamps.easy);
     el.style.zIndex = "20";
     this.pile.append(el);
     const body = new Body(el, this.pile.offsetWidth, this.pile.offsetHeight, shRest, shLift);
+    shRest.append(cardShadow(body.w, body.h, "rest"));
+    shLift.append(cardShadow(body.w, body.h, "lift"));
     const turn = new Turn(flipper, shadow, [...el.querySelectorAll<HTMLElement>(".shade")], body.w);
     body.home = this.pose(this.n);
     Object.assign(body, body.home);
@@ -574,7 +577,6 @@ class Table {
     const settle = () => {
       const { x, y, r } = body.home;
       body.unpivot();
-      body.held(false);
       body.spring({ x, y, r, lift: 0 }, { k: 380, c: 22, onFrame: () => ink(body.x - x, body.y - y) });
     };
 
@@ -596,7 +598,6 @@ class Table {
           el.style.zIndex = "1"; // under every sheet, over the pile's shadow
           for (const st of Object.values(stamps)) st.animate([{ opacity: st.style.opacity }, { opacity: 0 }], { duration: 250, fill: "forwards" });
           body.unpivot();
-          body.held(false);
           body.spring({ x: t.x, y: t.y, r: t.r, lift: 0 }, {
             k: 260,
             c: 26,
@@ -633,7 +634,6 @@ class Table {
       body.unpivot();
       body.px = 0;
       body.py = body.h * 0.3;
-      body.held(true);
       body.spring({ lift: 1 }, { k: 900, c: 50 });
       void commit(dir, dir === 2 ? 0 : dir * 1.6, dir === 2 ? -2.2 : -0.25);
     };
@@ -655,7 +655,6 @@ class Table {
       } catch {
         /* synthetic or already released */
       }
-      body.held(true);
       body.spring({ lift: 1 }, { k: 700, c: 40 });
     });
     el.addEventListener("pointermove", (e) => {
@@ -712,7 +711,6 @@ class Table {
           body.stop();
           body.unpivot();
           Object.assign(body, body.home, { lift: 0 });
-          body.held(false, true);
           body.render();
           zoomInto(fine, body.home.r);
         }

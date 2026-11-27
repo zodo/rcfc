@@ -1,10 +1,9 @@
 // A card you can hold: position, turn and lift, moved by springs or thrown.
 // It turns around the point you hold (px, py from its centre), like paper
-// does, without moving its transform origin. Held, it grows a little closer
-// (`held`): a CSS transition on an inner element, never a scale written per
-// frame, because WebKit redraws a layer at every new scale of its transform,
-// and the card's answer side (picture, tiny print, blurred shadows) took many
-// frames to redraw on an iPad.
+// does, without moving its transform origin. Picked up, only its shadow
+// changes: it used to grow a little too, but WebKit redraws a layer at every
+// new scale of its transform, and the answer side (picture, tiny print) took
+// frames to redraw on an iPad at the start of every drag.
 
 export interface Pose {
   x: number;
@@ -51,17 +50,6 @@ export class Body {
       this.lastLift = l;
       this.shLift.style.opacity = String(l);
       this.shRest.style.opacity = String(1 - l);
-    }
-  }
-
-  /** Picked up (a little closer) or put down; `now`: without growing or shrinking into it. */
-  held(on: boolean, now = false): void {
-    const hold = this.el.firstElementChild as HTMLElement | null;
-    if (now && hold) hold.style.transition = "none";
-    this.el.classList.toggle("held", on);
-    if (now && hold) {
-      void hold.offsetWidth;
-      hold.style.transition = "";
     }
   }
 

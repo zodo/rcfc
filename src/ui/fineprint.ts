@@ -132,6 +132,9 @@ export function zoomInto(fine: HTMLElement, cardTilt: number): void {
   const pb = pile.getBoundingClientRect();
   const mid = { x: pb.left + pb.width / 2, y: pb.top + pb.height / 2 };
   const copy = card.cloneNode(true) as HTMLElement;
+  // A cloned canvas is blank: the card's shadows (src/ui/shadow.ts) are painted on again.
+  const canvases = card.querySelectorAll("canvas");
+  copy.querySelectorAll("canvas").forEach((c, i) => c.getContext("2d")?.drawImage(canvases[i], 0, 0));
   const copyFine = [...copy.querySelectorAll<HTMLElement>(".fine")][[...card.querySelectorAll(".fine")].indexOf(fine)];
   const stand = h("div", { class: "sum-stand", "aria-hidden": "true" }, copy);
   Object.assign(stand.style, { left: `${pb.left}px`, top: `${pb.top}px`, width: `${pb.width}px`, height: `${pb.height}px` });
