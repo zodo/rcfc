@@ -31,6 +31,7 @@ export class Sync {
 
   private running: Promise<void> | null = null;
   private again = false;
+  private switching: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   private constructor(
@@ -66,6 +67,7 @@ export class Sync {
 
   /** Sync now; concurrent calls coalesce into one extra run. */
   now(): Promise<void> {
+    if (this.switching) return this.switching.then(() => this.now());
     if (this.running) {
       this.again = true;
       return this.running;
@@ -84,12 +86,22 @@ export class Sync {
    * to it, and everything already there is pulled.
    */
   async join(code: string): Promise<void> {
-    await this.running;
-    this.code = code;
-    await this.store.setMeta("sync_code", code);
-    await this.store.setMeta("sync_pushed", 0);
-    await this.store.setMeta("sync_cursor", 0);
-    await this.store.markAllLocal();
+    // No sync may run mid-switch: one pushing before markAllLocal would move the
+    // push cursor past the pulled events, and they'd never reach the new account.
+    const switching = (async () => {
+      while (this.running) await this.running;
+      await this.store.markAllLocal();
+      await this.store.setMeta("sync_pushed", 0);
+      await this.store.setMeta("sync_cursor", 0);
+      await this.store.setMeta("sync_code", code);
+      this.code = code;
+    })();
+    this.switching = switching;
+    try {
+      await switching;
+    } finally {
+      this.switching = null;
+    }
     await this.now();
   }
 

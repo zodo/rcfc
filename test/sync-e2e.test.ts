@@ -67,6 +67,31 @@ describe("sync end to end", () => {
     expect(b.store.col.reviews.map((r) => r.payload.rating)).toEqual([4, 4]);
   });
 
+  it("joining a third account takes the events pulled from the second, even with a sync starting meanwhile", async () => {
+    const { server, a, b, clock } = await pair();
+    const c = await Device.open(clock, server);
+    await a.deck(3);
+    await a.sync.now();
+    await b.sync.join(a.sync.code); // b now holds a's events as pulled ones
+    await c.deck(1, "German");
+    await c.sync.now();
+    // The 30 s tick or a write's sync, starting mid-switch.
+    const markAllLocal = b.store.markAllLocal.bind(b.store);
+    let tick: Promise<void> | undefined;
+    b.store.markAllLocal = async () => {
+      tick = b.sync.now();
+      await new Promise((r) => setTimeout(r, 20));
+      return markAllLocal();
+    };
+    await b.sync.join(c.sync.code);
+    await tick;
+    await b.sync.now();
+    await c.sync.now();
+    expect(await ids(c)).toEqual(await ids(b));
+    expect(c.store.col.liveNotes()).toHaveLength(4);
+    expect(server.count(c.sync.code)).toBe((await b.store.allEvents()).length);
+  });
+
   it("pushes and pulls in pages", async () => {
     const { server, a, b } = await pair();
     await a.deck(PUSH_MAX); // 1 + 3 × 500 events with the preset and deck
