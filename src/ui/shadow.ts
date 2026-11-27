@@ -54,6 +54,9 @@ export function cardShadow(w: number, h: number, kind: keyof typeof KINDS): HTML
   c.width = src.width;
   c.height = src.height;
   c.getContext("2d")!.drawImage(src, 0, 0);
-  Object.assign(c.style, { position: "absolute", left: `${-m}px`, top: `${-m}px`, width: `${w + 2 * m}px`, height: `${h + 2 * m}px` });
+  // Stretched with the card, not sized once: the pile settles after the card is laid (its buttons come in,
+  // Safari's bars show and hide), and a shadow drawn for the old size stuck out on one side. Blurred, the few
+  // px of stretch don't show.
+  Object.assign(c.style, { position: "absolute", left: `${-m}px`, top: `${-m}px`, width: `calc(100% + ${2 * m}px)`, height: `calc(100% + ${2 * m}px)` });
   return c;
 }
