@@ -271,8 +271,11 @@ class Table {
     if (crossed.length) {
       // Today's cards move into the room between the title and the handfuls.
       const box = this.pile.getBoundingClientRect();
-      const top = title.getBoundingClientRect().bottom - box.top;
-      const bottom = hands ? hands.getBoundingClientRect().top - box.top - 18 : box.height - 40;
+      // Layout boxes, not the screen's: the handfuls are still in their lay-down animation (moved and turned).
+      // Under the cards is their note ("tap for today's N again"): its line is kept free above the handfuls.
+      const NOTE = 30;
+      const top = title.offsetTop + title.offsetHeight;
+      const bottom = (hands ? hands.offsetTop - 18 : box.height - 40) - NOTE;
       const at = this.crossed.fit(top, bottom);
       this.crossed.moveTo(at.dy, at.s, !fresh);
       const y = box.height / 2 + at.dy - at.h / 2;

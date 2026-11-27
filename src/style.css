@@ -1054,6 +1054,7 @@ header.top.sub .back svg {
      the bar, the pile and the buttons keep to a phone's width */
   position: fixed;
   inset: 0;
+  container-type: size; /* the pile's width follows the window's height (.pile) */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overflow: clip; /* not hidden: that can still be scrolled (scrollIntoView), and a raised card spills over */
 }
@@ -1300,7 +1301,9 @@ header.top.sub .back svg {
   z-index: 2; /* a card held or thrown passes over the buttons */
   flex: 1;
   align-self: center;
-  width: min(100% - 36px, 560px);
+  /* never squarer than a card: on a landscape tablet the height is what's short
+     (the room for the pile is about the window less 200px for the bar and the buttons) */
+  width: min(100% - 36px, 560px, (100cqh - 200px) / 1.25);
   /* on a phone the card takes the room there is; on a tablet it stays card-sized,
      in the middle of the table (free room goes around it, the buttons stay at the bottom) */
   max-height: 720px;
