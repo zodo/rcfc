@@ -267,6 +267,8 @@ class Table {
       );
       fin.append(hands);
     }
+    // The big button first: the pile's room is measured below, and opened from the table there were no buttons yet.
+    this.controls.replaceChildren(h("button", { class: "primary wide big", onclick: () => go.home() }, "Back to the table"));
     this.pile.append(fin);
     if (crossed.length) {
       // Today's cards move into the room between the title and the handfuls.
@@ -274,7 +276,7 @@ class Table {
       // Layout boxes, not the screen's: the handfuls are still in their lay-down animation (moved and turned).
       // Under the cards is their note ("tap for today's N again"): its line is kept free above the handfuls.
       const NOTE = 30;
-      const top = title.offsetTop + title.offsetHeight;
+      const top = title.offsetTop + title.offsetHeight + 12; // their turned corners stay clear of the title
       const bottom = (hands ? hands.offsetTop - 18 : box.height - 40) - NOTE;
       const at = this.crossed.fit(top, bottom);
       this.crossed.moveTo(at.dy, at.s, !fresh);
@@ -287,7 +289,6 @@ class Table {
       fin.append(tap, note);
     }
     if (fresh && done) setTimeout(() => haptic("double"), CHECK_DRAWN);
-    this.controls.replaceChildren(h("button", { class: "primary wide big", onclick: () => go.home() }, "Back to the table"));
     setKeys((e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
