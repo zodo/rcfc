@@ -1554,27 +1554,12 @@ header.top.sub .back svg {
   text-align: center;
   transform: rotate(-1deg);
 }
-/* a pencil in the corner of the turned card: edit it */
-.edit-card {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  z-index: 2;
-  padding: 10px;
-  line-height: 0;
-  color: #8f978f;
-  background: none;
-  visibility: hidden;
-}
-.edit-card svg {
-  width: 18px;
-  height: 18px;
-}
-/* only on the side lying up, once the card is still (study.ts settled): browsers draw a
-   face-down side's pencil through the card, mirrored */
-.flashcard.turned[data-up="front"]:not(.turning) .side.front .edit-card,
-.flashcard.turned[data-up="back"]:not(.turning) .side.back .edit-card {
-  visibility: visible;
+/* under the card, a pencil note about pulling it down into the pockets */
+.note.d {
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  font-size: 12.5px;
 }
 .flashcard.noted .note {
   opacity: 1;
@@ -1719,6 +1704,73 @@ header.top.sub .back svg {
 }
 .controls .big {
   height: 56px;
+}
+/* Pockets a turned card is pulled down into (study.ts): they rise in place of the buttons,
+   over the card, so it goes in behind their front. Notes in the middle, the widest. */
+.controls.pocketing {
+  z-index: 3;
+}
+.ratings {
+  transition: transform 0.2s, opacity 0.2s;
+}
+.controls.pocketing .ratings {
+  transform: translateY(26px);
+  opacity: 0;
+}
+.pockets {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 22px;
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  gap: 10px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(90px);
+  transition: transform 0.18s ease-in, opacity 0.15s;
+}
+.controls.pocketing .pockets {
+  opacity: 1;
+  transform: none;
+  transition: transform 0.26s cubic-bezier(0.3, 1.35, 0.5, 1), opacity 0.12s;
+}
+.pocket {
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 6px;
+  font-size: 14.5px;
+  line-height: 1.15;
+  text-align: center;
+  --cut: var(--cut-2);
+}
+.pocket.edit {
+  --cut: var(--cut-3);
+}
+.pocket.share {
+  --cut: var(--cut-4);
+}
+.pocket.hot {
+  --c: var(--card-known);
+  transform: translateY(-8px) rotate(-1deg);
+}
+.pocket.share.hot {
+  transform: translateY(-8px) rotate(1deg);
+}
+/* no notes on the side lying up: the pocket stays (the card still goes in behind it), its word faint */
+.pocket.off {
+  color: #8f978f;
+}
+.pocket-icon {
+  line-height: 0;
+}
+.pocket-icon svg {
+  width: 16px;
+  height: 16px;
 }
 /* ---------- pictures ---------- */
 .pic {

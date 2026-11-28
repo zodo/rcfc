@@ -183,6 +183,21 @@ export class Browser {
     }
   }
 
+  /** A real mouse drag from the element's centre by (dx, dy), in steps, held a moment at the end. */
+  async drag(css: string, dx: number, dy: number, held?: () => Promise<void>): Promise<void> {
+    const { x, y } = await this.find(css, "");
+    const move = (type: string, px: number, py: number, buttons: number) => this.send("Input.dispatchMouseEvent", { type, x: px, y: py, button: "left", buttons, clickCount: 1 });
+    await move("mouseMoved", x, y, 0);
+    await move("mousePressed", x, y, 1);
+    for (let i = 1; i <= 12; i++) {
+      await move("mouseMoved", x + (dx * i) / 12, y + (dy * i) / 12, 1);
+      await Bun.sleep(16);
+    }
+    await Bun.sleep(150); // still: no fling
+    await held?.();
+    await move("mouseReleased", x + dx, y + dy, 0);
+  }
+
   /** Replace the field's value as if typed. */
   async type(css: string, value: string): Promise<void> {
     await this.click(css);
@@ -322,17 +337,20 @@ async function run(s: Browser, url: string) {
   await s.click(".flashcard:not(.leaving) .side.back");
   await s.until("front up again", `/rotateY\\(360/.test(document.querySelector(".flashcard:not(.leaving) .flipper")?.style.transform ?? "")`);
   await s.until("ratings still there", `document.querySelector("button.rate")`);
-  log("the pencil on the turned card opens it in the editor; back is the same card, still turned, changed");
-  await s.click(".flashcard:not(.leaving) .side.front .edit-card");
+  log("pulled down and to the left, the turned card goes into the Edit pocket: the editor; back is the same card, still turned, changed");
+  await s.drag(".flashcard:not(.leaving) .side.front", -150, 240, async () => {
+    await s.until("the Edit pocket picked", `document.querySelector(".controls.pocketing .pocket.edit.hot")`);
+    await shot(s, "study-pockets");
+  });
   await s.until("Edit card", `document.querySelector("header.sub h1")?.textContent === "Edit card" && document.querySelector("input[name=front]")?.value === "hola"`);
   await s.type("input[name=memo_known]", "a greeting");
   await s.click("button[aria-label=Back]"); // leaving saves
   await s.until("hola again, turned", `document.querySelector(".flashcard.turned:not(.leaving) .face.prompt")?.textContent === "hola" && document.querySelector("button.rate")`);
   await s.until("the note on it", `document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden) .memo")?.textContent === "a greeting"`);
   await shot(s, "study-memo");
-  log("the word's notes: a tap on the tiny print zooms in onto the whole page at once; back puts the card down");
+  log("the word's notes: pulled straight down into the Notes pocket, the card zooms in onto the whole page at once; back puts the card down");
   await s.until("notes on the card", `document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden) .fine:not(.empty)")`, 20_000);
-  await s.click(".flashcard:not(.leaving) .answer .fine");
+  await s.drag(".flashcard:not(.leaving) .side.back", 0, 220);
   await s.until("the page, every line there", `document.querySelector(".sum-view .sum-page")?.textContent.includes("Dev placeholder") && !document.querySelector(".sum-view .sum-page *")?.getAnimations().length`);
   await s.until("examples on the page, the word in bold", `document.querySelector(".sum-view .sum-ex b")`);
   await shot(s, "notes");

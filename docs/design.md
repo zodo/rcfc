@@ -304,7 +304,7 @@ Add ("Add a card") and Edit ("Edit card") are one screen that looks like the car
 - Add takes the picture along; one still drawing follows the card when it arrives (never drawn twice), and the queue draws it only if that drawing fails. After Add: a fresh blank card, same languages, and the cards added this sitting under it (a tap opens Edit).
 - Duplicates: the same word with the same translation and pair is refused ("this card is already in your words", with a link); the same word with another translation gets a pencil note ("you already have *banco* · bench"), told as soon as typing pauses.
 - Edit: leaving saves only what changed. A removed picture is not redrawn by word edits, only by Redraw. Leaving the editor goes one step back in history, to where it was opened. A card opened from the editor itself (its "you already have" note, or the cards added this sitting) opens on top of the card being filled in: leaving it (back, the gesture, the bin) puts that card back exactly as it was.
-- In study, a pencil in the corner of a turned card opens it in the editor; back returns to the same card, still turned over, with the changes, and the time spent editing doesn't count toward the answer.
+- In study, a turned card pulled down and to the left goes into the Edit pocket and opens in the editor (straight down is Notes, down right Share with AI: both faces to the user's own chat through the share sheet); back returns to the same card, still turned over, with the changes, and the time spent editing doesn't count toward the answer.
 
 - Filling in: see [Card enrichment](#card-enrichment).
 

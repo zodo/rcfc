@@ -3,6 +3,9 @@
 // then throw it: right = Got it, left = Again (it goes back under the pile),
 // up = Easy. Buttons and arrow keys do the same. Once turned, a tap (or Space)
 // turns it over again, to look at the other side; the answer stays given.
+// Pulled down, a turned card goes into one of three pockets that rise in
+// place of the buttons: Notes (straight down, the widest), Edit (down left),
+// Share with AI (down right: both faces as text, through the share sheet).
 //
 // The pile is real: every card has its own spot (a little off, a little
 // turned), so taking the top one moves nothing else. Its height is the number
@@ -28,7 +31,8 @@ import { Body, type Pose } from "../ui/body";
 import { CHECK_DRAWN, checks } from "../ui/checks";
 import { type CrossCard, Crossed } from "../ui/crossed";
 import { autoReadScrap } from "../ui/autoread";
-import { h, ICON_PEN, ICON_SPEAK, toast } from "../ui/h";
+import { h, ICON_PEN, ICON_SPEAK, langName, toast } from "../ui/h";
+import { marks } from "../ui/marks";
 import { relight } from "../ui/light";
 import { haptic, seeded } from "../ui/paper";
 import { cutout, livePicture } from "../ui/picture";
@@ -66,9 +70,11 @@ function throws(): Record<string, number> {
     return {};
   }
 }
-function threw(dir: Dir): void {
+/** Pulled down into a pocket (any): the pencil note about them is learnt like a throw. */
+const POCKETS_NOTE = "down";
+function threw(name: string): void {
   const n = throws();
-  n[NOTE[dir].name] = (n[NOTE[dir].name] ?? 0) + 1;
+  n[name] = (n[name] ?? 0) + 1;
   try {
     localStorage.setItem(THROWS_KEY, JSON.stringify(n));
   } catch {
@@ -77,6 +83,24 @@ function threw(dir: Dir): void {
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** The pockets a turned card is pulled down into. */
+type Pocket = "edit" | "notes" | "share";
+
+/** Both faces of a card as text, for the user's own chat to talk about. */
+function shareText(note: Note): string {
+  const f = note.fields;
+  const memo = [f.memo_target, f.memo_known].map((m) => m?.trim()).filter(Boolean);
+  return [
+    t("Let's talk about this word from my flashcards ({lang}):", { lang: langName(note.lang_pair.from) }),
+    "",
+    `${f.front} — ${f.back}`,
+    f.example?.trim() ? t("Example: {text}", { text: f.example.trim() }) : null,
+    ...memo.map((m) => t("My note: {text}", { text: m! })),
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+}
 
 const ICON_CLOSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
@@ -473,6 +497,7 @@ class Table {
     const f = faces(card, note, this.n % 2 ? "r" : "l");
     const thrown = throws();
     for (const dir of [-1, 1, 2] as Dir[]) if ((thrown[NOTE[dir].name] ?? 0) < LEARN) f.back.append(h("div", { class: `note ${NOTE[dir].side}`, "aria-hidden": "true" }, NOTE[dir].text()));
+    if ((thrown[POCKETS_NOTE] ?? 0) < LEARN) f.back.append(h("div", { class: "note d", "aria-hidden": "true" }, t("pull down: notes, edit, share")));
     const shRest = h("div", { class: "sh rest", "data-light": "0.6" });
     const shLift = h("div", { class: "sh lift", "data-light": "1.7" });
     const shadow = h("div", { class: "shs" }, shRest, shLift);
@@ -500,27 +525,22 @@ class Table {
     let revealed = false;
     let busy = false;
 
-    // A pencil on the turned card opens it in the card editor; back comes here again.
-    const pencil = () => {
-      const b = h("button", {
-        class: "edit-card",
-        "aria-label": t("Edit card"),
-        title: t("Edit card"),
-        onclick: () => {
-          if (busy) return;
-          s.keepTurned(card.id, performance.now() - shownAt);
-          go.edit(note.id);
-        },
-      });
-      b.innerHTML = ICON_PEN;
-      return b;
+    // Pulled down, the turned card goes into a pocket: they rise in place of the buttons.
+    const icon = (svg: string) => {
+      const i = h("span", { class: "pocket-icon" });
+      i.innerHTML = svg;
+      return i;
     };
-    f.front.append(pencil());
-    f.back.append(pencil());
-
+    const pocketEls: Record<Pocket, HTMLElement> = {
+      edit: h("div", { class: "secondary pocket edit" }, icon(ICON_PEN), h("span", {}, t("Edit"))),
+      notes: h("div", { class: "secondary pocket notes" }, h("span", {}, t("Notes"))),
+      share: h("div", { class: "secondary pocket share" }, marks(16), h("span", {}, t("Share with AI"))),
+    };
+    const pockets = h("div", { class: "pockets", "aria-hidden": "true" }, pocketEls.edit, pocketEls.notes, pocketEls.share);
     const reveal = h("button", { class: "secondary wide big", onclick: () => doReveal() }, t("Show answer"));
     const ratings = h("div", { class: "ratings two" }, h("button", { class: "rate r1", onclick: () => answer(-1) }, t("Again")), h("button", { class: "rate r3", onclick: () => answer(1) }, t("Got it")));
     this.controls.replaceChildren(reveal);
+    this.controls.classList.remove("pocketing");
 
     /** Where the card is turning to, in degrees: every turn adds half a turn the same way. */
     let angle = 0;
@@ -540,7 +560,7 @@ class Table {
       angle = side * 180;
       el.classList.add("turning");
       turn.to(angle, { done: () => (el.classList.add("noted"), settled()) });
-      this.controls.replaceChildren(ratings);
+      this.controls.replaceChildren(ratings, pockets);
       if (!f.forward) this.sayUp?.(); // the word side just came up
     };
 
@@ -557,6 +577,7 @@ class Table {
     let hot = 0;
     const ink = (x: number, y: number) => {
       if (!revealed) return;
+      if (pocketing) x = y = 0; // going into a pocket rates nothing
       const up = -y > Math.abs(x);
       const p = up ? 0 : clamp((Math.abs(x) - 18) / 90, 0, 1), pu = up ? clamp((-y - 18) / 100, 0, 1) : 0;
       stamps.good.style.opacity = String(x > 0 ? p : 0);
@@ -574,7 +595,7 @@ class Table {
     };
     // Where the card goes if let go now: 0 = back to its spot.
     const zone = (): Dir | 0 => {
-      if (!revealed) return 0;
+      if (!revealed || pocketing) return 0;
       const x = body.x - body.home.x, y = body.y - body.home.y;
       if (-y > Math.abs(x)) return -y > body.h * 0.22 ? 2 : 0;
       return Math.abs(x) > body.w * 0.33 ? (Math.sign(x) as Dir) : 0;
@@ -585,9 +606,75 @@ class Table {
       body.spring({ x, y, r, lift: 0 }, { k: 380, c: 22, onFrame: () => ink(body.x - x, body.y - y) });
     };
 
+    /** The notes' tiny print on the side lying up, if they are there. */
+    const upFine = () => ((Math.round(angle / 180) % 2 === 0 ? f.front : f.back).querySelector<HTMLElement>(".fine:not(.empty)"));
+    /** Pulled down far enough, the card is over the pockets until pulled back up; sideways then picks one. */
+    let pocketing = false;
+    let inPocket: Pocket | null = null;
+    const pickPocket = (p: Pocket | null) => {
+      if (p === inPocket) return;
+      inPocket = p;
+      for (const [k, e] of Object.entries(pocketEls)) e.classList.toggle("hot", k === p);
+      if (p) haptic("tick");
+    };
+    const setPocketing = (on: boolean) => {
+      if (on === pocketing) return;
+      pocketing = on;
+      pocketEls.notes.classList.toggle("off", on && !upFine());
+      this.controls.classList.toggle("pocketing", on);
+      if (!on) pickPocket(null);
+    };
+    const pocketFollow = () => {
+      const x = body.x - body.home.x, y = body.y - body.home.y;
+      if (!pocketing && y > body.h * 0.12 && y > Math.abs(x)) setPocketing(true);
+      else if (pocketing && y < body.h * 0.06) setPocketing(false);
+      if (pocketing) pickPocket(x < -body.w * 0.2 ? "edit" : x > body.w * 0.2 ? "share" : "notes");
+    };
+    /** Both faces to the user's own chat: the share sheet, else the clipboard. Called in the gesture itself (iOS shares only then). */
+    const share = () => {
+      const text = shareText(note);
+      if (typeof navigator.share === "function") navigator.share({ text }).catch(() => {}); // closed without sharing
+      else navigator.clipboard?.writeText(text).then(() => toast(t("Copied")), () => {});
+    };
+    const notes = () => {
+      const fine = upFine();
+      if (!fine || busy) return false;
+      // Back in its spot first, so the zoom aims at where the print rests.
+      body.stop();
+      body.unpivot();
+      Object.assign(body, body.home, { lift: 0 });
+      body.render();
+      zoomInto(fine, body.home.r);
+      return true;
+    };
+    const edit = () => {
+      if (busy) return;
+      busy = true;
+      setKeys(null);
+      s.keepTurned(card.id, performance.now() - shownAt);
+      go.edit(note.id);
+    };
+    /** Let go over a pocket. */
+    const drop = (p: Pocket) => {
+      threw(POCKETS_NOTE);
+      if (p === "share") {
+        share();
+        settle();
+      } else if (p === "edit") {
+        // Down into the pocket, out of sight, then the editor.
+        body.spring({ x: body.home.x, y: body.home.y + window.innerHeight, r: body.home.r, lift: 1 }, { k: 260, c: 28 });
+        el.classList.add("leaving");
+        setTimeout(edit, 200);
+      } else {
+        const { x, y, r } = body.home;
+        body.unpivot();
+        body.spring({ x, y, r, lift: 0 }, { k: 900, c: 60, done: () => void notes() });
+      }
+    };
+
     const commit = async (dir: Dir, vx: number, vy: number, thrown = false) => {
       busy = true;
-      if (thrown) threw(dir);
+      if (thrown) threw(NOTE[dir].name);
       setKeys(null);
       el.classList.add("leaving"); // no longer the card being studied, while it moves away
       haptic(dir === -1 ? "double" : "thud");
@@ -693,6 +780,7 @@ class Table {
         if (!down) return;
         down.queued = false;
         if (!body.moving) body.render(); // else the pick-up spring draws it
+        pocketFollow();
         ink(body.x - body.home.x, body.y - body.home.y);
         // A detent: a light tick the moment letting go would answer.
         const z = zone();
@@ -721,6 +809,13 @@ class Table {
         }
         else if (revealed) turnAgain();
         else doReveal();
+        return;
+      }
+      if (pocketing) {
+        const p = inPocket;
+        setPocketing(false);
+        if (!cancelled && p && !(p === "notes" && !upFine())) drop(p);
+        else settle();
         return;
       }
       const { vx, vy } = velocity(e);
@@ -753,7 +848,10 @@ class Table {
       else if (revealed && e.key === "ArrowUp") {
         e.preventDefault();
         answer(2);
-      }
+      } else if (revealed && e.key === "ArrowDown") {
+        e.preventDefault();
+        notes();
+      } else if (revealed && e.key === "e") edit();
     };
     setKeys(onKey);
     this.sayUp = () => {
@@ -767,7 +865,7 @@ class Table {
       angle = 180;
       turn.set(angle);
       settled();
-      this.controls.replaceChildren(ratings);
+      this.controls.replaceChildren(ratings, pockets);
       return;
     }
     if (f.forward) this.sayUp(); // a card lying word side up says its word
