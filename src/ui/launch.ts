@@ -16,6 +16,7 @@
 // a phone that they match; a tap anywhere lets the app go on.
 import G from "./launch.json";
 import { haptic } from "./paper";
+import { t } from "../i18n/i18n";
 
 const SHUFFLE_AFTER = 600;
 const FLY_MS = 520;
@@ -86,7 +87,7 @@ export function launchProgress(done: number, total: number): void {
     note.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 150 10" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M2 6 C 30 3, 50 8, 75 5 S 120 3, 148 6"/></svg>');
     line = note.querySelector("path");
     front.append(note);
-    const text = "Getting to know your words";
+    const text = t("Getting to know your words");
     [...text].forEach((ch, i) => window.setTimeout(() => (words.textContent += ch), i * 45));
   }
   line!.style.strokeDashoffset = String(1 - Math.min(1, done / Math.max(1, total)));

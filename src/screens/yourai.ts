@@ -21,13 +21,13 @@ import {
   type ImportPlan,
   type ReadResult,
 } from "../import/anything";
-import { refreshStatuses, statusById } from "../statuses";
+import { refreshStatuses, statusById, statusWord } from "../statuses";
 import { baseLang, isLang } from "../domain/langs";
 import { h, langName, slip, toast } from "../ui/h";
 import { marks } from "../ui/marks";
 import { deckFor, languagePicker, languages, lastLanguage, rememberLanguage, rememberTranslation, setOpenChip, translationFor } from "./languages";
+import { t, tn } from "../i18n/i18n";
 
-const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /** The language the user's translations are mostly in: what they speak. */
 function spokenLanguage(): string {
@@ -50,23 +50,23 @@ async function copyText(text: string): Promise<boolean> {
     return true;
   } catch {
     // Older WebViews: copy from a selected textarea.
-    const t = h("textarea", { readonly: true, style: "position:fixed;opacity:0" }, text);
-    document.body.appendChild(t);
-    t.select();
+    const area = h("textarea", { readonly: true, style: "position:fixed;opacity:0" }, text);
+    document.body.appendChild(area);
+    area.select();
     let ok = false;
     try {
       ok = document.execCommand("copy");
     } catch {
       /* not allowed */
     }
-    t.remove();
+    area.remove();
     return ok;
   }
 }
 
 /** The slip on the Words title line: the chats' marks and "Your AI". */
 export function yourAiSlip(): HTMLElement {
-  return h("button", { class: "secondary your-ai", type: "button", "aria-label": "Your AI: ChatGPT, Claude, Gemini", onclick: () => openYourAi() }, marks(20), h("span", {}, "Your AI"));
+  return h("button", { class: "secondary your-ai", type: "button", "aria-label": t("Your AI: ChatGPT, Claude, Gemini"), onclick: () => openYourAi() }, marks(20), h("span", {}, t("Your AI")));
 }
 
 // ---------------------------------------------------------------- the sheet
@@ -99,13 +99,13 @@ export function openYourAi(): void {
   // Statuses for the words file come from fresh predictions, made now so the share stays in the tap.
   void refreshStatuses();
 
-  const copy = h("button", { class: "primary", type: "button" }, "Copy prompt");
-  const copied = h("p", { class: "muted small ya-after" }, "then paste it into your chat");
+  const copy = h("button", { class: "primary", type: "button" }, t("Copy prompt"));
+  const copied = h("p", { class: "muted small ya-after" }, t("then paste it into your chat"));
   copy.addEventListener("click", async () => {
     const text = prompt(false);
     if (await copyText(text)) {
-      copy.textContent = "Copied";
-      copied.textContent = "Now paste it into your chat";
+      copy.textContent = t("Copied");
+      copied.textContent = t("Now paste it into your chat");
     } else {
       // No clipboard: show the prompt to copy by hand.
       const shown = h("textarea", { class: "import-prompt", readonly: true, rows: 6 }, text);
@@ -125,8 +125,8 @@ export function openYourAi(): void {
       return false;
     }
   })();
-  const share = h("button", { class: "secondary", type: "button", disabled: count === 0 }, canShare ? `Share my ${plural(count, "word")}` : `Download my ${plural(count, "word")}`);
-  const shareNote = h("p", { class: "muted small ya-after" }, count ? "your chat gets all of them, the prompt inside" : "no words yet");
+  const share = h("button", { class: "secondary", type: "button", disabled: count === 0 }, canShare ? tn(count, "Share my {n} words") : tn(count, "Download my {n} words"));
+  const shareNote = h("p", { class: "muted small ya-after" }, count ? t("your chat gets all of them, the prompt inside") : t("no words yet"));
   // The file downloads, and the prompt goes on the clipboard too: a computer's
   // way, and a phone's when the chat isn't in the share sheet (Android has no
   // "save to Files" target there).
@@ -138,23 +138,23 @@ export function openYourAi(): void {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    if (await copyText(prompt(true))) shareNote.textContent = "Downloaded, and the prompt is copied. Attach the file in your chat.";
+    if (await copyText(prompt(true))) shareNote.textContent = t("Downloaded, and the prompt is copied. Attach the file in your chat.");
   };
   share.addEventListener("click", async () => {
     if (!canShare) return download();
     try {
-      await navigator.share({ files: [file()], text: "My flashcards. The instructions are at the top of the file." });
+      await navigator.share({ files: [file()], text: t("My flashcards. The instructions are at the top of the file.") });
     } catch (e) {
-      if ((e as Error).name !== "AbortError") toast("Couldn't share the file");
+      if ((e as Error).name !== "AbortError") toast(t("Couldn't share the file"));
     }
   });
-  const save = canShare && count ? h("button", { class: "link small", type: "button", onclick: download }, "or download the file") : null;
+  const save = canShare && count ? h("button", { class: "link small", type: "button", onclick: download }, t("or download the file")) : null;
 
-  const paste = h("textarea", { class: "import-paste", rows: 3, placeholder: "Paste it here", "aria-label": "Its reply" });
+  const paste = h("textarea", { class: "import-paste", rows: 3, placeholder: t("Paste it here"), "aria-label": t("Its reply") });
   paste.spellcheck = false;
   const said = h("p", { class: "muted small", role: "status" });
   const input = h("input", { type: "file", accept: ".csv,.tsv,.txt,.md,text/*", hidden: true });
-  const pick = h("button", { class: "link small", type: "button", onclick: () => input.click() }, "or pick a file");
+  const pick = h("button", { class: "link small", type: "button", onclick: () => input.click() }, t("or pick a file"));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const take = (text: string, named?: string) => {
     const why = propose(text, named);
@@ -177,24 +177,24 @@ export function openYourAi(): void {
   });
 
   const address = `${location.origin}/mcp`;
-  const copyAddress = h("button", { class: "secondary", type: "button" }, "Copy");
+  const copyAddress = h("button", { class: "secondary", type: "button" }, t("Copy"));
   copyAddress.addEventListener("click", async () => {
-    if (await copyText(address)) toast("Address copied");
+    if (await copyText(address)) toast(t("Address copied"));
   });
 
   const section = (title: string, ...body: (Node | null)[]) => h("section", { class: "ya-part" }, h("h3", {}, title), ...body);
   const close = sheet(
-    "Your AI",
-    h("span", { class: "ya-title" }, marks(32), "Your AI"),
+    t("Your AI"),
+    h("span", { class: "ya-title" }, marks(32), t("Your AI")),
     h("div", { class: "ya" },
-      section("Add words", h("p", { class: "muted small" }, "From another app, a list or a topic."), h("div", { class: "ya-act" }, copy, copied)),
-      section("Change your words", h("p", { class: "muted small" }, "Translate, fix, sort into stickers, check."), h("div", { class: "ya-act" }, share, shareNote), save && h("div", { class: "ya-pick" }, save)),
-      section("Its reply", paste, h("div", { class: "ya-pick" }, pick), said, input),
+      section(t("Add words"), h("p", { class: "muted small" }, t("From another app, a list or a topic.")), h("div", { class: "ya-act" }, copy, copied)),
+      section(t("Change your words"), h("p", { class: "muted small" }, t("Translate, fix, sort into stickers, check.")), h("div", { class: "ya-act" }, share, shareNote), save && h("div", { class: "ya-pick" }, save)),
+      section(t("Its reply"), paste, h("div", { class: "ya-pick" }, pick), said, input),
       section(
         "Claude",
-        h("p", { class: "muted small" }, "Connect it once and ask without copying. In Claude: Settings → Connectors → Add custom connector, then paste:"),
+        h("p", { class: "muted small" }, t("Connect it once and ask without copying. In Claude: Settings → Connectors → Add custom connector, then paste:")),
         h("div", { class: "ya-addr" }, h("code", {}, address), copyAddress),
-        h("p", { class: "muted small" }, "If Claude's approval page doesn't find your words, paste the link from Settings → Copy link."),
+        h("p", { class: "muted small" }, t("If Claude's approval page doesn't find your words, paste the link from Settings → Copy link.")),
       ),
     ),
   );
@@ -229,8 +229,8 @@ export function throwAway(): void {
 /** Reads a reply; undefined when it's ready to show, else why not. */
 function propose(text: string, named?: string, fallback?: { from: string; to: string }): string | undefined {
   const read = readImport(text);
-  if (read.noTable) return "There are no words in this. Paste the chat's whole reply, or just the block from it.";
-  if (!read.rows.length && !read.changes.length) return "None of these rows could be read.";
+  if (read.noTable) return t("There are no words in this. Paste the chat's whole reply, or just the block from it.");
+  if (!read.rows.length && !read.changes.length) return t("None of these rows could be read.");
   const from = fallback?.from ?? named ?? scriptLang(read.rows.map((r) => r.word)) ?? lastLanguage() ?? "es";
   const to = fallback?.to ?? scriptLang(read.rows.map((r) => r.translation)) ?? translationFor(from);
   const { col } = app.store;
@@ -251,9 +251,9 @@ export function proposalCount(p: Proposal): string {
   const removed = p.changes.changes.length - changed;
   const merged = p.plan.existing.filter((e) => { const m = mergeOf(app.store.col, e); return m.edits.length || m.stickers.length; }).length;
   return [
-    changed + merged ? plural(changed + merged, "change") : "",
-    removed ? `${removed} deleted` : "",
-    p.plan.ready.length ? `${p.plan.ready.length} new` : "",
+    changed + merged ? tn(changed + merged, "{n} changes") : "",
+    removed ? t("{n} deleted", { n: removed }) : "",
+    p.plan.ready.length ? t("{n} new", { n: p.plan.ready.length }) : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -263,11 +263,22 @@ export function fallbackPickers(p: Proposal, redraw: () => void): HTMLElement | 
   const from = languagePicker("from", p.fallback.from), to = languagePicker("to", p.fallback.to);
   from.addEventListener("change", () => (setFallback(from.value, translationFor(from.value)), redraw()));
   to.addEventListener("change", () => (setFallback(from.value, to.value), redraw()));
-  return h("div", { class: "row2 ya-langs" }, h("label", {}, p.plan.unnamed === p.read.rows.length ? "Words are in" : "Words without a language are in", from), h("label", {}, "Translations in", to));
+  return h("div", { class: "row2 ya-langs" }, h("label", {}, p.plan.unnamed === p.read.rows.length ? t("Words are in") : t("Words without a language are in"), from), h("label", {}, t("Translations in"), to));
 }
 
 /** The note fields a reply can change, as the preview names them. */
-const FIELD_NAMES: Record<string, string> = { example: "example", memo_target: "note", memo_known: "translation note" };
+const fieldName = (f: string): string => (f === "example" ? t("example") : f === "memo_target" ? t("note") : f === "memo_known" ? t("translation note") : f);
+
+/** Why a row can't be done (`planChanges`), in the app's language. */
+const reasonText = (r: string): string =>
+  ({
+    "no word with this id": t("no word with this id"),
+    deleted: t("deleted"),
+    "this word is in the reply twice": t("this word is in the reply twice"),
+    "its language can't change: add it again instead": t("its language can't change: add it again instead"),
+    "a word and its translation can't be emptied": t("a word and its translation can't be emptied"),
+    "the translation can't be in the word's language": t("the translation can't be in the word's language"),
+  })[r] ?? r;
 
 const pen = (text: string, cls = "") => h("span", { class: `pen${cls}` }, text);
 /** A place changed: the old text crossed out, the new in pencil. */
@@ -279,12 +290,12 @@ export function previewRows(p: Proposal): HTMLElement[] {
   const out: HTMLElement[] = [];
   const row = (cls: string, ...cells: (Node | string | null)[]) => h("div", { class: `word pv ${cls}` }, ...cells);
   const sub = (notes: string[], cls = "") => (notes.length ? h("div", { class: `word pv-sub${cls}` }, pen(notes.join(" · "))) : null);
-  const status = (id: EntityId) => h("span", { class: `w-p small st-${statusById(id)}` }, statusById(id));
+  const status = (id: EntityId) => h("span", { class: `w-p small st-${statusById(id)}` }, statusWord(statusById(id)));
 
   // New words, written in at the top.
   for (const r of p.plan.ready) {
-    out.push(row("pv-new", pen(r.word, " w-front"), pen(r.translation, " w-back"), h("span", { class: "w-p small st-new" }, "new")));
-    const notes = [r.stickers.length ? r.stickers.map((s) => `+${s}`).join(" ") : "", r.status !== "new" ? r.status : "", languages().includes(r.pair.from) ? "" : `new language: ${langName(r.pair.from)}`].filter(Boolean);
+    out.push(row("pv-new", pen(r.word, " w-front"), pen(r.translation, " w-back"), h("span", { class: "w-p small st-new" }, t("new"))));
+    const notes = [r.stickers.length ? r.stickers.map((s) => `+${s}`).join(" ") : "", r.status !== "new" ? statusWord(r.status) : "", languages().includes(r.pair.from) ? "" : t("new language: {lang}", { lang: langName(r.pair.from) })].filter(Boolean);
     const s = sub(notes);
     if (s) out.push(s);
   }
@@ -294,14 +305,14 @@ export function previewRows(p: Proposal): HTMLElement[] {
     const m = mergeOf(col, e);
     if (!n || (!m.edits.length && !m.stickers.length)) continue;
     out.push(row("", h("span", { class: "w-front" }, n.fields.front), h("span", { class: "w-back muted" }, n.fields.back), status(n.id)));
-    const s = sub([...m.stickers.map((x) => `+${x}`), ...m.edits.map((x) => `+${FIELD_NAMES[x.field] ?? x.field}`)]);
+    const s = sub([...m.stickers.map((x) => `+${x}`), ...m.edits.map((x) => `+${fieldName(x.field)}`)]);
     if (s) out.push(s);
   }
   // Changes and deletions.
   for (const c of p.changes.changes) {
     const n = col.notes.get(c.noteId)!;
     if (c.remove) {
-      out.push(row("pv-gone", h("span", { class: "w-front" }, h("s", {}, n.fields.front)), h("span", { class: "w-back" }, h("s", {}, n.fields.back)), pen("deleted", " w-p small")));
+      out.push(row("pv-gone", h("span", { class: "w-front" }, h("s", {}, n.fields.front)), h("span", { class: "w-back" }, h("s", {}, n.fields.back)), pen(t("deleted"), " w-p small")));
       continue;
     }
     const f = (field: string) => c.fields.find((x) => x.field === field);
@@ -311,14 +322,14 @@ export function previewRows(p: Proposal): HTMLElement[] {
         "",
         h("span", { class: "w-front" }, front ? changed(front.from, front.to) : n.fields.front),
         h("span", { class: "w-back muted" }, back ? changed(back.from, back.to) : n.fields.back),
-        c.status ? pen(c.status === "known" ? "known" : "don't know", " w-p small") : status(n.id),
+        c.status ? pen(c.status === "known" ? t("known") : t("don't know"), " w-p small") : status(n.id),
       ),
     );
     const notes = [
       c.lang ? `${langName(c.lang.from)} → ${langName(c.lang.to)}` : "",
-      ...c.fields.filter((x) => x.field !== "front" && x.field !== "back").map((x) => (x.to ? `${FIELD_NAMES[x.field] ?? x.field}: ${x.to}` : `no ${FIELD_NAMES[x.field] ?? x.field}`)),
+      ...c.fields.filter((x) => x.field !== "front" && x.field !== "back").map((x) => (x.to ? `${fieldName(x.field)}: ${x.to}` : x.field === "example" ? t("no example") : x.field === "memo_target" ? t("no note") : x.field === "memo_known" ? t("no translation note") : `− ${x.field}`)),
       ...c.stickOn.map((s) => `+${s}`),
-      ...c.peelOff.map((id) => `−${col.labels.get(id)?.name ?? "sticker"}`),
+      ...c.peelOff.map((id) => `−${col.labels.get(id)?.name ?? t("sticker")}`),
     ].filter(Boolean);
     const s = sub(notes);
     if (s) out.push(s);
@@ -327,7 +338,7 @@ export function previewRows(p: Proposal): HTMLElement[] {
   for (const r of p.changes.refused) {
     const n = col.notes.get(r.noteId);
     out.push(row("pv-refused", h("span", { class: "w-front" }, n?.fields.front ?? r.word ?? `#${r.noteId}`), h("span", { class: "w-back muted" }, n?.fields.back ?? ""), h("span", {})));
-    out.push(sub([r.reason], " pv-why")!);
+    out.push(sub([reasonText(r.reason)], " pv-why")!);
   }
   return out;
 }
@@ -338,8 +349,8 @@ export function proposalNotes(p: Proposal): string[] {
   const repeated = p.plan.skipped.length - exists;
   const errors = p.plan.errors;
   return [
-    repeated ? `${plural(repeated, "row")} repeated in the reply` : "",
-    errors.length ? `${plural(errors.length, "row")} couldn't be read (${errors.slice(0, 3).map((e) => `line ${e.line}: ${e.message}`).join("; ")}${errors.length > 3 ? "…" : ""})` : "",
+    repeated ? tn(repeated, "{n} rows repeated in the reply") : "",
+    errors.length ? tn(errors.length, "{n} rows couldn't be read ({why})", { why: `${errors.slice(0, 3).map((e) => t("line {n}: {error}", { n: e.line, error: e.message })).join("; ")}${errors.length > 3 ? "…" : ""}` }) : "",
   ].filter(Boolean);
 }
 
@@ -361,13 +372,13 @@ export async function applyProposal(p: Proposal): Promise<void> {
   }
   const changed = p.changes.changes.filter((c) => !c.remove).length + added.updated;
   const removed = p.changes.changes.length - p.changes.changes.filter((c) => !c.remove).length;
-  const said = [added.words ? `${plural(added.words, "word")} added` : "", changed ? `${changed} changed` : "", removed ? `${removed} deleted` : ""].filter(Boolean).join(", ");
-  slip(said || "Nothing to change", "Undo", async () => {
+  const said = [added.words ? tn(added.words, "{n} words added") : "", changed ? t("{n} changed", { n: changed }) : "", removed ? t("{n} deleted", { n: removed }) : ""].filter(Boolean).join(", ");
+  slip(said || t("Nothing to change"), t("Undo"), async () => {
     await undo();
     if (added.noteIds.length) await store.append(added.noteIds.map((note_id) => store.factory.make<NoteDeleted>("note_deleted", { note_id })));
     // Stickers this reply made go again once nothing wears them.
     for (const l of store.col.liveLabels()) if (!hadStickers.has(l.id) && !store.col.labelNotes(l.id).length) await store.deleteLabel(l.id);
-    toast("Put back");
+    toast(t("Put back"));
     go.words();
   });
 }

@@ -16,7 +16,7 @@ import type { NoteDeleted, NoteRestored } from "../domain/events";
 import type { EntityId } from "../domain/ids";
 import type { PicState, SketchResult } from "../pictures";
 import { foldWhenTight } from "../ui/fold";
-import { h, ICON_PEN, ICON_SPEAK, langName, slip } from "../ui/h";
+import { h, ICON_PEN, ICON_SPEAK, langName, langWord, slip } from "../ui/h";
 import { Ink } from "../ui/ink";
 import { arrowNote, pickWord } from "../ui/pencil";
 import { cutout, cutoutReady } from "../ui/picture";
@@ -25,6 +25,7 @@ import { languageOfText } from "../domain/script";
 import { deckFor, languagePicker, languages, notStudied, pickLanguage, lastLanguage, openLabel, rememberLanguage, rememberTranslation, translationFor } from "./languages";
 import { yourAiOnWords } from "./yourai";
 import { stickersSheet, stickerTag, type StickerTarget } from "./stickers";
+import { langIn, t, tx } from "../i18n/i18n";
 
 /** How long typing must pause before the card is filled in and its picture drawn. */
 export const PAUSE_MS = 1500;
@@ -54,12 +55,8 @@ export function editCard(noteId: EntityId): void {
 const clean = (s: string) => s.normalize("NFC").trim();
 const picKey = (front: string, back: string, details: string) => [clean(front), clean(back), clean(details)].join("\u0000");
 
-const QUEUE_TEXT: Record<PicState, string> = {
-  queued: "the picture is on its way",
-  drawing: "drawing…",
-  waiting: "today's free pictures are used up; it comes tomorrow",
-  failed: "the picture couldn't be drawn",
-};
+const queueText = (s: PicState): string =>
+  s === "queued" ? t("the picture is on its way") : s === "drawing" ? t("drawing…") : s === "waiting" ? t("today's free pictures are used up; it comes tomorrow") : t("the picture couldn't be drawn");
 
 /**
  * `over`: this editor lies on top of another card being filled in (opened
@@ -121,32 +118,32 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const input = (name: string, attrs: Record<string, unknown> = {}) => h("input", { name, autocomplete: "off", enterkeyhint: "done", ...attrs });
   /** The card as it was opened: what Undo puts back after leaving saved it. */
   const was = note ? structuredClone(note) : undefined;
-  const front = input("front", { class: "ed-word", value: note?.fields.front ?? "", autocapitalize: "off", spellcheck: false, enterkeyhint: "next", "aria-label": "Word" });
+  const front = input("front", { class: "ed-word", value: note?.fields.front ?? "", autocapitalize: "off", spellcheck: false, enterkeyhint: "next", "aria-label": t("Word") });
   // Words start in lower case on both sides (the keyboard capitalizes a field's first letter otherwise); a German noun is still typed with its capital.
-  const back = input("back", { class: "ed-trans", value: note?.fields.back ?? "", autocapitalize: "off", "aria-label": "Translation" });
-  const example = input("example", { class: "ed-example", value: note?.fields.example ?? "", "aria-label": "Example" });
-  const memoTarget = input(MEMO_TARGET, { class: "ed-memo", value: note?.fields[MEMO_TARGET] ?? "", placeholder: "a note of your own", "aria-label": "Your note on this side" });
-  const memoKnown = input(MEMO_KNOWN, { class: "ed-memo", value: note?.fields[MEMO_KNOWN] ?? "", placeholder: "a note of your own", "aria-label": "Your note on this side" });
+  const back = input("back", { class: "ed-trans", value: note?.fields.back ?? "", autocapitalize: "off", "aria-label": t("Translation") });
+  const example = input("example", { class: "ed-example", value: note?.fields.example ?? "", "aria-label": t("Example") });
+  const memoTarget = input(MEMO_TARGET, { class: "ed-memo", value: note?.fields[MEMO_TARGET] ?? "", placeholder: t("a note of your own"), "aria-label": t("Your note on this side") });
+  const memoKnown = input(MEMO_KNOWN, { class: "ed-memo", value: note?.fields[MEMO_KNOWN] ?? "", placeholder: t("a note of your own"), "aria-label": t("Your note on this side") });
 
   // The languages, as words in the arrow notes: pickers on a new card; on a saved one the studied language is plain pencil
   // (it decides the card's pile), the translation's still a picker (picking one translates the side into it).
   const fromSel = h("select", { name: "language" });
   const fillFrom = () => {
-    fromSel.replaceChildren(...[...new Set([...languages(), from!])].map((l) => h("option", { value: l, selected: l === from }, langName(l))), h("option", { value: NEW_LANG }, "Add a language…"));
+    fromSel.replaceChildren(...[...new Set([...languages(), from!])].map((l) => h("option", { value: l, selected: l === from }, langName(l))), h("option", { value: NEW_LANG }, t("Add a language…")));
   };
   fillFrom();
   const toSel = languagePicker("to", to);
-  const fromWord = pickWord(fromSel, "Language of the word");
-  const toWord = pickWord(toSel, "Language of the translation");
+  const fromWord = pickWord(fromSel, t("Language of the word"));
+  const toWord = pickWord(toSel, t("Language of the translation"));
   const plain = (l: string) => h("span", { class: "lang-plain" }, langName(l));
   /** What a fill wrote on a side whose language changed is in the old one: it goes at once, and the pencil waits there for the new. */
   const rubOut = (ps: FillPlace[]) => {
     const gone = ps.filter((p) => auto.has(p) && places[p].value);
     if (!gone.length) return;
     for (const p of gone) auto.delete(p);
-    const t = textNow();
-    for (const p of gone) t[p] = "";
-    setText(t);
+    const now = textNow();
+    for (const p of gone) now[p] = "";
+    setText(now);
     shown = undefined;
     options = [];
     suggestion = "";
@@ -208,7 +205,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
         setFrom(l);
         front.focus();
       },
-      { title: "Add a language", skip: [from!], suggest: notStudied },
+      { title: t("Add a language"), skip: [from!], suggest: notStudied },
     );
   });
   toSel.addEventListener("change", () => setTo(toSel.value));
@@ -216,7 +213,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const wordNote = arrowNote("ed-note-word");
   const transNote = arrowNote("ed-note-trans");
   const exampleNote = arrowNote("ed-note-example");
-  exampleNote.text.textContent = "an example, if you like";
+  exampleNote.text.textContent = t("an example, if you like");
   const dupNote = h("p", { class: "ed-dup", role: "status" });
 
   // ---- stickers, stuck on the white side's corner ----
@@ -234,15 +231,15 @@ function open(note?: Note, over?: { leave: () => void }): void {
         const l = store.col.liveLabel(id);
         if (!l) return [];
         const tag = stickerTag(l);
-        return [h("button", { type: "button", class: "ed-sticker", "aria-label": `Peel off ${l.name}`, onclick: () => ((labels = labels.filter((x) => x !== id)), renderStickers()) }, tag)];
+        return [h("button", { type: "button", class: "ed-sticker", "aria-label": t("Peel off {sticker}", { sticker: l.name }), onclick: () => ((labels = labels.filter((x) => x !== id)), renderStickers()) }, tag)];
       }),
-      h("button", { class: "chip new-sticker small", type: "button", onclick: () => stickersSheet(target, renderStickers) }, "+ Sticker"),
+      h("button", { class: "chip new-sticker small", type: "button", onclick: () => stickersSheet(target, renderStickers) }, t("+ Sticker")),
     );
   };
 
   // ---- the picture space ----
   const pic = h("div", { class: "ed-pic" });
-  const detailsInput = input("details", { class: "ed-details-input", placeholder: "how it looks, e.g. in a park in autumn", maxLength: 300, "aria-label": "How it looks" });
+  const detailsInput = input("details", { class: "ed-details-input", placeholder: t("how it looks, e.g. in a park in autumn"), maxLength: 300, "aria-label": t("How it looks") });
 
   /** `always`: the user asked for a picture ("draw one"), so the answer is never none. */
   const draw = (force: boolean, via = sketcher, always = false) => {
@@ -299,8 +296,8 @@ function open(note?: Note, over?: { leave: () => void }): void {
       const edit = h("button", {
         type: "button",
         class: `ed-pic-edit${fresh ? " fresh" : ""}`,
-        "aria-label": details ? `How it looks: ${details}` : "How it looks",
-        title: "How it looks",
+        "aria-label": details ? t("How it looks: {details}", { details }) : t("How it looks"),
+        title: t("How it looks"),
         onclick: () => {
           detailsOpen = !detailsOpen;
           renderPic();
@@ -320,10 +317,10 @@ function open(note?: Note, over?: { leave: () => void }): void {
     };
     const queued = note && !drawn && !pending && !removed ? pictures.state(note.id) : undefined;
     /** Keeps the caption's line while there is no picture yet, so nothing under it moves when one comes. */
-    const room = () => h("span", { class: "ed-caption room", "aria-hidden": "true" }, "+ how it looks");
+    const room = () => h("span", { class: "ed-caption room", "aria-hidden": "true" }, t("+ how it looks"));
     let body: (Node | string | null)[];
     if (removed) {
-      body = [box(h("span", {}, "no picture")), h("button", { type: "button", class: "ed-caption", onclick: () => ((removed = false), draw(true, sketcher, true)) }, "draw one")];
+      body = [box(h("span", {}, t("no picture"))), h("button", { type: "button", class: "ed-caption", onclick: () => ((removed = false), draw(true, sketcher, true)) }, t("draw one"))];
     } else if (pending && sketch) {
       body = [sketch.el, room()];
     } else if (drawn) {
@@ -336,22 +333,22 @@ function open(note?: Note, over?: { leave: () => void }): void {
         !problem || problem === "none"
           ? room()
           : problem === "failed"
-            ? h("button", { type: "button", class: "ed-caption", onclick: () => draw(true) }, "couldn't redraw it, try again")
-            : h("span", { class: "ed-caption says" }, problem === "offline" ? "you're offline; redraw once you're back online" : "today's free pictures are used up; redraw tomorrow");
+            ? h("button", { type: "button", class: "ed-caption", onclick: () => draw(true) }, t("couldn't redraw it, try again"))
+            : h("span", { class: "ed-caption says" }, problem === "offline" ? t("you're offline; redraw once you're back online") : t("today's free pictures are used up; redraw tomorrow"));
       body = [glued?.key === drawn.key ? framed(glued.el, fresh) : framed(cutout(drawn.key, "l", true), false), why];
     } else if (pending) {
-      body = [box(mirror(), h("span", { class: "ed-pic-says" }, "drawing…")), room()];
+      body = [box(mirror(), h("span", { class: "ed-pic-says" }, t("drawing…"))), room()];
     } else if (queued) {
-      body = [box(h("span", { class: "ed-pic-says" }, QUEUE_TEXT[queued])), queued === "failed" ? h("button", { type: "button", class: "ed-caption", onclick: () => void pictures.retry(note!.id) }, "try again") : null];
+      body = [box(h("span", { class: "ed-pic-says" }, queueText(queued))), queued === "failed" ? h("button", { type: "button", class: "ed-caption", onclick: () => void pictures.retry(note!.id) }, t("try again")) : null];
     } else if (problem === "none") {
-      body = [box(mirror()), h("button", { type: "button", class: "ed-caption", onclick: () => draw(true, sketcher, true) }, "draw one anyway")];
+      body = [box(mirror()), h("button", { type: "button", class: "ed-caption", onclick: () => draw(true, sketcher, true) }, t("draw one anyway"))];
     } else if (problem) {
-      const says = problem === "offline" ? "it draws itself once you're online" : problem === "limit" ? "today's free pictures are used up; it comes tomorrow" : "it couldn't be drawn";
-      body = [box(mirror(), h("span", { class: "ed-pic-says" }, says)), problem === "failed" ? h("button", { type: "button", class: "ed-caption", onclick: () => draw(true) }, "try again") : room()];
+      const says = problem === "offline" ? t("it draws itself once you're online") : problem === "limit" ? t("today's free pictures are used up; it comes tomorrow") : t("it couldn't be drawn");
+      body = [box(mirror(), h("span", { class: "ed-pic-says" }, says)), problem === "failed" ? h("button", { type: "button", class: "ed-caption", onclick: () => draw(true) }, t("try again")) : room()];
     } else if (both) {
       body = [box(mirror()), room()];
     } else {
-      body = [box(h("span", { class: "ed-pic-says" }, "its picture goes here")), room()];
+      body = [box(h("span", { class: "ed-pic-says" }, t("its picture goes here"))), room()];
     }
     pic.classList.toggle("busy", !!pending || queued === "drawing" || queued === "queued");
     if (detailsOpen && !removed) {
@@ -362,7 +359,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
         h(
           "div",
           { class: "ed-pic-actions" },
-          h("button", { type: "button", class: "secondary", onclick: () => ((details = clean(detailsInput.value)), (detailsOpen = false), draw(true)) }, "Redraw"),
+          h("button", { type: "button", class: "secondary", onclick: () => ((details = clean(detailsInput.value)), (detailsOpen = false), draw(true)) }, t("Redraw")),
           h(
             "button",
             {
@@ -379,7 +376,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
                 renderPic();
               },
             },
-            "No picture",
+            t("No picture"),
           ),
         ),
       ];
@@ -528,10 +525,10 @@ function open(note?: Note, over?: { leave: () => void }): void {
     const place = shown && filledPlace(shown);
     const others = (field: "word" | "translation", lang: string) =>
       options.flatMap((o, i) => (i === chosen ? [] : [" · ", h("button", { type: "button", class: "link", lang, onclick: () => choose(i) }, o[field])])).slice(1);
-    const or = (field: "word" | "translation", lang: string): (Node | string)[] => (options.length > 1 ? ["or: ", ...others(field, lang)] : []);
+    const or = (field: "word" | "translation", lang: string): (Node | string)[] => (options.length > 1 ? [t("or: "), ...others(field, lang)] : []);
     const typedWord = !auto.has("front") && suggestion && cleanFill(front.value) !== cleanFill(suggestion);
     wordFill.replaceChildren(
-      ...(typedWord ? ["did you mean ", h("button", { type: "button", class: "link", lang: from!, onclick: takeSuggestion }, suggestion), "?"] : place === "front" && auto.has("front") ? or("word", from!) : []),
+      ...(typedWord ? tx("did you mean {word}?", { word: h("button", { type: "button", class: "link", lang: from!, onclick: takeSuggestion }, suggestion) }) : place === "front" && auto.has("front") ? or("word", from!) : []),
     );
     transFill.replaceChildren(...(place === "back" && auto.has("back") ? or("translation", to) : []));
     // Looking it up: the pencil waits on the first place still to be filled in (the word or translation,
@@ -548,8 +545,8 @@ function open(note?: Note, over?: { leave: () => void }): void {
     const said = d.exact ? `=${d.exact.id}:${d.exact.fields.back}` : d.sameWord.map((n) => `${n.id}:${n.fields.back}`).join();
     if (said === dupSaid) return d; // the same note: left as it is, a tap on its link may be under way
     dupSaid = said;
-    if (d.exact) dupNote.replaceChildren("this card is already in your words: ", link(d.exact));
-    else if (d.sameWord.length) dupNote.replaceChildren("you already have ", link(d.sameWord[0]), d.sameWord.length > 1 ? ` and ${d.sameWord.length - 1} more` : "");
+    if (d.exact) dupNote.replaceChildren(...tx("this card is already in your words: {card}", { card: link(d.exact) }));
+    else if (d.sameWord.length) dupNote.replaceChildren(...(d.sameWord.length > 1 ? tx("you already have {card} and {more} more", { card: link(d.sameWord[0]), more: d.sameWord.length - 1 }) : tx("you already have {card}", { card: link(d.sameWord[0]) })));
     else dupNote.replaceChildren();
     return d;
   };
@@ -559,10 +556,13 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const update = () => {
     const word = editing ? plain(from!) : fromWord.el;
     const trans = toWord.el;
-    fromWord.text.textContent = langName(from!);
-    toWord.text.textContent = langName(to);
-    wordNote.text.replaceChildren(...(clean(front.value) ? [word] : ["the ", word, " word goes here"]));
-    transNote.text.replaceChildren(...(clean(back.value) ? [trans] : ["its ", trans, " translation goes here"]));
+    // Alone, the language's name; inside "the … word goes here", as the sentence takes it ("на испанском").
+    const fromText = clean(front.value) ? langName(from!) : langIn(langWord(from!));
+    fromWord.text.textContent = fromText;
+    if (editing) (word as HTMLElement).textContent = fromText;
+    toWord.text.textContent = clean(back.value) ? langName(to) : langIn(langWord(to));
+    wordNote.text.replaceChildren(...(clean(front.value) ? [word] : tx("the {lang} word goes here", { lang: word })));
+    transNote.text.replaceChildren(...(clean(back.value) ? [trans] : tx("its {lang} translation goes here", { lang: trans })));
     exampleNote.el.classList.toggle("gone", !!clean(example.value));
     front.lang = from!;
     example.lang = from!;
@@ -570,7 +570,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     speak.hidden = !app.speech.canSay(from!) || !clean(front.value);
   };
 
-  const speak = h("button", { type: "button", class: "speak inline", "aria-label": "Say it", onclick: () => void app.speech.say(clean(front.value), from!) });
+  const speak = h("button", { type: "button", class: "speak inline", "aria-label": t("Say it"), onclick: () => void app.speech.say(clean(front.value), from!) });
   speak.innerHTML = ICON_SPEAK;
 
   // Typing restarts the pause; Enter or leaving the field ends it at once.
@@ -638,7 +638,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const whyNot = (): "word" | "translation" | "repeat" | undefined => (!clean(front.value) ? "word" : !clean(back.value) ? "translation" : checkDup().exact ? "repeat" : undefined);
   const ready = (): boolean => {
     const why = whyNot();
-    hint.textContent = why === "word" ? "The word is missing." : why === "translation" ? "The translation is missing." : why === "repeat" ? "This card is already in your words." : "";
+    hint.textContent = why === "word" ? t("The word is missing.") : why === "translation" ? t("The translation is missing.") : why === "repeat" ? t("This card is already in your words.") : "";
     if (why === "word") front.focus();
     if (why === "translation") back.focus();
     return !why;
@@ -720,7 +720,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     sketcher.cancel();
     await store.append([store.factory.make<NoteDeleted>("note_deleted", { note_id: note.id })]);
     away();
-    slip(`Deleted ${note.fields.front}`, "Undo", () => unDelete(note.id));
+    slip(t("Deleted {word}", { word: note.fields.front }), t("Undo"), () => unDelete(note.id));
   });
 
   // ---- leaving: a new card not added yet asks first; an edit is saved, with Undo ----
@@ -758,10 +758,10 @@ function open(note?: Note, over?: { leave: () => void }): void {
     arm(); // back on the sheet throws the card away, so the gesture stays held under it
     const word = clean(front.value) || clean(back.value);
     const why = whyNot();
-    const title = why === "repeat" ? "This card is already in your words" : why ? `${word} has no ${why} yet` : `${word} isn't added yet`;
+    const title = why === "repeat" ? t("This card is already in your words") : why === "word" ? t("{word} has no word yet", { word }) : why ? t("{word} has no translation yet", { word }) : t("{word} isn't added yet", { word });
     const close = sheetOr(
       () => away(then),
-      "Not added yet",
+      t("Not added yet"),
       title,
       why
         ? null
@@ -775,13 +775,13 @@ function open(note?: Note, over?: { leave: () => void }): void {
                 const id = await addNow();
                 if (!id) return;
                 away(then);
-                slip(`Added ${word}`, "Undo", () => void store.append([store.factory.make<NoteDeleted>("note_deleted", { note_id: id })]).then(refresh));
+                slip(t("Added {word}", { word }), t("Undo"), () => void store.append([store.factory.make<NoteDeleted>("note_deleted", { note_id: id })]).then(refresh));
               },
             },
-            `Add ${word}`,
+            t("Add {word}", { word }),
           ),
-      h("button", { type: "button", class: "secondary", onclick: () => close() }, "Keep editing"),
-      h("p", { class: "sheet-pencil" }, "back again throws it away"),
+      h("button", { type: "button", class: "secondary", onclick: () => close() }, t("Keep editing")),
+      h("p", { class: "sheet-pencil" }, t("back again throws it away")),
     );
   };
 
@@ -792,10 +792,10 @@ function open(note?: Note, over?: { leave: () => void }): void {
       arm();
       const close = sheetOr(
         () => away(then),
-        "Not saved",
-        "This card is already in your words",
-        h("button", { type: "button", class: "secondary", onclick: () => close() }, "Keep editing"),
-        h("button", { type: "button", class: "link", onclick: () => (close(), away(then)) }, "Leave it as it was"),
+        t("Not saved"),
+        t("This card is already in your words"),
+        h("button", { type: "button", class: "secondary", onclick: () => close() }, t("Keep editing")),
+        h("button", { type: "button", class: "link", onclick: () => (close(), away(then)) }, t("Leave it as it was")),
       );
       return;
     }
@@ -814,7 +814,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     if (wait) void pictures.adopt(note.id, wait, was?.picture?.key);
     away(then);
     if (events.length && was)
-      slip(`Saved ${clean(front.value) || note.fields.front}`, "Undo", () => {
+      slip(t("Saved {word}", { word: clean(front.value) || note.fields.front }), t("Undo"), () => {
         const cur = store.col.liveNote(note.id);
         if (!cur) return;
         const undo = undoEvents(store.factory, cur, store.col.labelsOf(note.id).map((l) => l.id), was, wears);
@@ -864,13 +864,13 @@ function open(note?: Note, over?: { leave: () => void }): void {
         ),
       ];
     });
-    addedList.replaceChildren(...(rows.length ? [h("h2", {}, "Added just now"), ...rows] : []));
+    addedList.replaceChildren(...(rows.length ? [h("h2", {}, t("Added just now")), ...rows] : []));
   };
 
   // ---- the screen ----
   const white = h(
     "section",
-    { class: "ed-side target", "aria-label": "White side" },
+    { class: "ed-side target", "aria-label": t("White side") },
     stickers,
     h("div", { class: "ed-word-line" }, front, speak),
     h("div", { class: "ed-note-row" }, wordNote.el, wordFill),
@@ -879,24 +879,24 @@ function open(note?: Note, over?: { leave: () => void }): void {
     exampleNote.el,
     h("label", { class: "ed-memo-line" }, h("span", { "aria-hidden": "true" }, "✎"), memoTarget),
   );
-  const cream = h("section", { class: "ed-side known", "aria-label": "Cream side" }, back, h("div", { class: "ed-note-row" }, transNote.el, transFill), pic, h("label", { class: "ed-memo-line" }, h("span", { "aria-hidden": "true" }, "✎"), memoKnown));
+  const cream = h("section", { class: "ed-side known", "aria-label": t("Cream side") }, back, h("div", { class: "ed-note-row" }, transNote.el, transFill), pic, h("label", { class: "ed-memo-line" }, h("span", { "aria-hidden": "true" }, "✎"), memoKnown));
   const root = h("div", { class: "editor" }, white, cream);
   // Reaching for the card while the pencil writes: everything shows written at once.
   for (const type of ["pointerdown", "keydown"]) root.addEventListener(type, () => ink.finishAll(), true);
-  const foldHint = h("p", { class: "ed-fold-hint", hidden: true }, "the other side, tap to turn it up");
+  const foldHint = h("p", { class: "ed-fold-hint", hidden: true }, t("the other side, tap to turn it up"));
   cream.append(foldHint);
-  subPage("words", editing ? "Edit card" : "Add a card", () => leave(), root, hint, editing ? null : addedList,
-    editing ? null : h("p", { class: "small center ed-ai" }, "Many words at once, or changes to all of them: ", h("button", { class: "link", type: "button", onclick: () => leave(yourAiOnWords) }, "use your AI")),
+  subPage("words", editing ? t("Edit card") : t("Add a card"), () => leave(), root, hint, editing ? null : addedList,
+    editing ? null : h("p", { class: "small center ed-ai" }, ...tx("Many words at once, or changes to all of them: {link}", { link: h("button", { class: "link", type: "button", onclick: () => leave(yourAiOnWords) }, t("use your AI")) })),
   );
 
   // The bar stays at the top: Add on a new card, the bin on a saved one.
   const bar = app.root.querySelector<HTMLElement>("header.top")!;
   bar.classList.add("ed-bar");
   if (editing) {
-    const bin = h("button", { type: "button", class: "icon ed-bin", "aria-label": "Delete card", onclick: deleteIt });
+    const bin = h("button", { type: "button", class: "icon ed-bin", "aria-label": t("Delete card"), onclick: deleteIt });
     bin.innerHTML = ICON_BIN;
     bar.append(bin);
-  } else bar.append(h("button", { type: "button", class: "primary ed-add", onclick: addIt }, "Add"));
+  } else bar.append(h("button", { type: "button", class: "primary ed-add", onclick: addIt }, t("Add")));
   const tabGuard = (to: () => void) => {
     if (!editing && !typedAnything()) return false;
     leave(to);

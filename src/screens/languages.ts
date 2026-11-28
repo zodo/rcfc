@@ -11,6 +11,7 @@ import { labelPile, pileLabel } from "../domain/labels";
 import { languagePile } from "../domain/piles";
 import { baseLang, isLang, LANGS, searchLanguages } from "../domain/langs";
 import { h, langName } from "../ui/h";
+import { t, uiLang } from "../i18n/i18n";
 
 const LAST_KEY = "rcfc:lastLanguage";
 const OPEN_KEY = "rcfc:wordsOpen";
@@ -132,7 +133,7 @@ export function yourLanguages(): string[] {
 }
 
 /** The most studied languages, by name: what the search offers before anything is typed. */
-const popular = () => LANGS.slice(0, 18).sort((a, b) => langName(a).localeCompare(langName(b)));
+const popular = () => LANGS.slice(0, 18).sort((a, b) => langName(a).localeCompare(langName(b), uiLang()));
 
 /**
  * A search field over every language and the languages it finds, as chips: in
@@ -140,18 +141,18 @@ const popular = () => LANGS.slice(0, 18).sort((a, b) => langName(a).localeCompar
  * "слов"). Before anything is typed: `suggest`. Enter picks the first.
  */
 function languageSearch(onPick: (lang: string) => void, skip: () => string[], suggest: () => string[] = popular): { input: HTMLInputElement; chips: HTMLElement; render: () => void } {
-  const input = h("input", { type: "search", name: "find-language", placeholder: "Search languages", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterkeyhint: "done" });
+  const input = h("input", { type: "search", name: "find-language", placeholder: t("Search languages"), autocomplete: "off", autocapitalize: "off", spellcheck: false, enterkeyhint: "done" });
   const chips = h("div", { class: "chips lang-hits" });
   let first: string | undefined;
   const render = () => {
     const out = skip();
     const q = input.value.trim();
-    const hits = (q ? searchLanguages(q, yourLanguages()) : suggest().map((code) => ({ code, matched: undefined }))).filter((x) => !out.includes(x.code));
+    const hits = (q ? searchLanguages(q, yourLanguages(), 30, uiLang()) : suggest().map((code) => ({ code, matched: undefined }))).filter((x) => !out.includes(x.code));
     first = hits[0]?.code;
     chips.replaceChildren(
       ...hits.map((x) => h("button", { type: "button", class: "chip", "data-lang": x.code, onclick: () => onPick(x.code) }, langName(x.code), x.matched ? h("span", { class: "also" }, ` ${x.matched}`) : null)),
     );
-    if (!hits.length) chips.append(h("p", { class: "muted" }, "No language by that name"));
+    if (!hits.length) chips.append(h("p", { class: "muted" }, t("No language by that name")));
   };
   input.addEventListener("input", render);
   input.addEventListener("keydown", (e) => {
@@ -165,9 +166,9 @@ function languageSearch(onPick: (lang: string) => void, skip: () => string[], su
 
 /** A sheet to find any language by name ("Pick a language", or `title`). */
 export function pickLanguage(onPick: (lang: string) => void, o: { title?: string; skip?: string[]; suggest?: () => string[] } = {}): void {
-  const title = o.title ?? "Pick a language";
+  const title = o.title ?? t("Pick a language");
   const find = languageSearch((l) => (close(), onPick(l)), () => o.skip ?? [], o.suggest);
-  find.input.setAttribute("aria-label", "Search languages"); // on the form it is labelled "I'm learning"
+  find.input.setAttribute("aria-label", t("Search languages")); // on the form it is labelled "I'm learning"
   const close = sheet(title, title, find.input, find.chips);
 }
 
@@ -184,7 +185,7 @@ const OTHER = "other";
 export function languagePicker(name: string, value: string): HTMLSelectElement {
   const s = h("select", { name });
   const option = (c: string) => h("option", { value: c }, langName(c));
-  s.append(...[...new Set([value, ...yourLanguages()])].map(option), h("option", { value: OTHER }, "Other language…"));
+  s.append(...[...new Set([value, ...yourLanguages()])].map(option), h("option", { value: OTHER }, t("Other language…")));
   s.value = value;
   // The value before the picker opened (the screen sets it too, without a change event): what Other puts back.
   let was = value;
@@ -217,5 +218,5 @@ export function languageForm(onDone: (lang: string) => void): HTMLElement {
     notStudied,
   );
   speak.addEventListener("change", find.render);
-  return h("div", { class: "card-box lang-form" }, h("label", {}, "I speak", speak), h("label", {}, "I'm learning", find.input), find.chips);
+  return h("div", { class: "card-box lang-form" }, h("label", {}, t("I speak"), speak), h("label", {}, t("I'm learning"), find.input), find.chips);
 }

@@ -21,6 +21,7 @@ import { autoReadScrap } from "../ui/autoread";
 import { cutout } from "../ui/picture";
 import { editSticker, languageForm, languages, rememberLanguage } from "./languages";
 import { newStickerSheet, stickerTag } from "./stickers";
+import { t, tn } from "../i18n/i18n";
 
 /** Edges drawn under the top card; deeper cards only make the pile no thicker. */
 const EDGES = 30;
@@ -28,7 +29,7 @@ const EDGES = 30;
 const CARD_PX = 1.5;
 
 /** "Study", and the scrap that switches cards reading aloud by themselves, so it can be set before a pile is opened. */
-const title = () => h("div", { class: "title-row" }, h("h1", {}, "Study"), autoReadScrap());
+const title = () => h("div", { class: "title-row" }, h("h1", {}, t("Study")), autoReadScrap());
 
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
@@ -37,8 +38,8 @@ export async function home(): Promise<void> {
   const langs = languages();
   if (langs.length === 0) {
     // A card, the shape of the launch pile's: on a first launch the RCFC card turns over into it.
-    const card = h("div", { class: "welcome-card" }, h("p", {}, "Flashcards scheduled by RWKV, a neural memory model that runs on your device."), languageForm(() => go.add()));
-    page("home", "Welcome", card);
+    const card = h("div", { class: "welcome-card" }, h("p", {}, t("Flashcards scheduled by RWKV, a neural memory model that runs on your device.")), languageForm(() => go.add()));
+    page("home", t("Welcome"), card);
     launchToWelcome(app.root, card);
     return;
   }
@@ -77,7 +78,7 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   const seed = derivedEntityId(s.pile) % 233280; // the pile's own poses, the same every time
   if (s.label !== undefined && s.allCount() === 0) {
     const id = s.label;
-    return { el: h("div", { class: "pile-cell" }, askew(h("button", { class: "spot empty", "aria-label": `${label}: add words`, onclick: () => editSticker(id) }), seed), name, h("div", { class: "pile-count" }, "no words yet")), key: "empty" };
+    return { el: h("div", { class: "pile-cell" }, askew(h("button", { class: "spot empty", "aria-label": t("{pile}: add words", { pile: label }), onclick: () => editSticker(id) }), seed), name, h("div", { class: "pile-count" }, t("no words yet"))), key: "empty" };
   }
   s.settle();
   const n = s.next();
@@ -85,8 +86,8 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   if (!n) {
     const done = s.doneToday().length;
     const rounds = s.rounds();
-    const b = h("button", { class: "spot finished", "aria-label": `${label}: more cards`, onclick: () => open(s) }, crossed(crossedN, seed), done ? checks(rounds) : null);
-    return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, done ? "done for today" : "nothing due")), key: `finished:${done}:${rounds}:${crossedN}` };
+    const b = h("button", { class: "spot finished", "aria-label": t("{pile}: more cards", { pile: label }), onclick: () => open(s) }, crossed(crossedN, seed), done ? checks(rounds) : null);
+    return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, done ? t("done for today") : t("nothing due"))), key: `finished:${done}:${rounds}:${crossedN}` };
   }
   const coming = s.upcoming(AHEAD);
   void app.pictures.ahead(coming);
@@ -105,9 +106,9 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
     app.opening = { pile: s.pile, rect: spot.getBoundingClientRect(), copy: pile.cloneNode(true) as HTMLElement };
     open(s);
   };
-  const b = h("button", { class: "spot", "aria-label": `Study ${label}`, onclick: study }, pile);
+  const b = h("button", { class: "spot", "aria-label": t("Study {pile}", { pile: label }), onclick: study }, pile);
   b.style.setProperty("--thick", `${Math.round(faces.length * CARD_PX)}px`);
-  return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, `${n.left} ${n.left === 1 ? "card" : "cards"}`)), key: `${n.pick.card}:${n.left}:${faces.join(",")}:${crossedN}` };
+  return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, tn(n.left, "{n} cards"))), key: `${n.pick.card}:${n.left}:${faces.join(",")}:${crossedN}` };
 }
 
 /** Today's cards from a pile, crosswise under it as in study (src/ui/crossed.ts): one card, its edges as thick as they are many. */
@@ -142,9 +143,9 @@ function topCard(cardId: number): HTMLElement {
 
 /** The spot for a new pile, always last: makes a sticker, then Words opens on it to stick it on words. */
 function newPile(): HTMLElement {
-  const b = h("button", { class: "spot new-pile", "aria-label": "New pile", onclick: () => newStickerSheet(editSticker) });
+  const b = h("button", { class: "spot new-pile", "aria-label": t("New pile"), onclick: () => newStickerSheet(editSticker) });
   b.innerHTML = ICON_PLUS;
-  return h("div", { class: "pile-cell" }, askew(b, 41), h("div", { class: "pile-name" }, "New pile"), h("div", { class: "pile-count" }, "\u00a0"));
+  return h("div", { class: "pile-cell" }, askew(b, 41), h("div", { class: "pile-name" }, t("New pile")), h("div", { class: "pile-count" }, "\u00a0"));
 }
 
 /** Study a pile: its cards, or its finish (from a finished spot). */

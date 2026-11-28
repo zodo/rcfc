@@ -1,5 +1,7 @@
 // Tiny DOM helpers. No framework: the app has a handful of screens.
 
+import { uiLang } from "../i18n/i18n";
+
 type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, unknown>;
 
@@ -64,13 +66,27 @@ export function slip(msg: string, action: string, onAction: () => void): void {
   }, 6000);
 }
 
-const names = typeof Intl !== "undefined" && "DisplayNames" in Intl ? new Intl.DisplayNames(["en"], { type: "language" }) : null;
-export function langName(code: string): string {
+const names = new Map<string, Intl.DisplayNames | null>();
+/** A language's name in the app's language, as Intl writes it inside a sentence ("испанский"). */
+export function langWord(code: string): string {
+  const ui = uiLang();
+  if (!names.has(ui)) {
+    try {
+      names.set(ui, new Intl.DisplayNames([ui], { type: "language" }));
+    } catch {
+      names.set(ui, null);
+    }
+  }
   try {
-    return names?.of(code) ?? code;
+    return names.get(ui)?.of(code) ?? code;
   } catch {
     return code;
   }
+}
+/** A language's name on its own, in the app's language: a picker's option, a chip ("Испанский"). */
+export function langName(code: string): string {
+  const w = langWord(code);
+  return w.charAt(0).toLocaleUpperCase(uiLang()) + w.slice(1);
 }
 
 /** The speak button's icon. */

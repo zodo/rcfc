@@ -4,6 +4,7 @@
 // offer a one-tap reload instead of reloading by surprise mid-session.
 import { registerSW } from "virtual:pwa-register";
 import { h } from "./h";
+import { t } from "../i18n/i18n";
 
 export function setupUpdates() {
   let banner: HTMLElement | null = null;
@@ -14,8 +15,8 @@ export function setupUpdates() {
       banner = h(
         "div",
         { class: "update-banner", role: "status" },
-        h("span", {}, "A new version of rcfc is ready."),
-        h("button", { class: "primary", onclick: () => location.reload() }, "Update"),
+        h("span", {}, t("A new version of rcfc is ready.")),
+        h("button", { class: "primary", onclick: () => location.reload() }, t("Update")),
       );
       document.body.appendChild(banner);
     },

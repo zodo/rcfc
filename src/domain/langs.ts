@@ -157,6 +157,9 @@ function nameIn(display: string, code: string): string | undefined {
   }
 }
 
+/** A language's name for itself ("slovenčina", "English"); the code when none is known. */
+export const selfName = (code: string): string => nameIn(code, code) ?? code;
+
 /** A language's own name ("slovenčina"), when it differs from the English one. */
 export function ownName(code: string): string | undefined {
   const own = nameIn(code, code);
@@ -171,17 +174,19 @@ export interface LanguageHit {
 
 /**
  * Languages whose name starts with the query, or has a word that does: in
- * English, in their own language and in each of `in` (the user's languages),
- * so "slo", "slovenčina" and "слов" all find Slovak. A code finds itself.
- * Offered languages first; within that, English names starting with it first.
+ * `ui` (the language names are shown in), in English, in their own language
+ * and in each of `in` (the user's languages), so "slo", "slovenčina" and
+ * "слов" all find Slovak. A code finds itself. Offered languages first; within
+ * that, names in `ui` starting with it first. `matched`: the name that matched
+ * when it isn't the `ui` one.
  */
-export function searchLanguages(query: string, inLangs: readonly string[] = [], limit = 30): LanguageHit[] {
+export function searchLanguages(query: string, inLangs: readonly string[] = [], limit = 30, ui = "en"): LanguageHit[] {
   const q = fold(query.trim());
   if (!q) return [];
-  const shows = [...new Set(["en", ...inLangs.map(baseLang)])];
+  const shows = [...new Set([ui, "en", ...inLangs.map(baseLang)])];
   const hits: { code: string; matched?: string; rank: number; en: string }[] = [];
   for (const code of [...LANGS, ...MORE]) {
-    const en = nameIn("en", code);
+    const en = nameIn(ui, code) ?? nameIn("en", code);
     if (!en) continue;
     const names = [en, ...shows.slice(1).map((d) => nameIn(d, code)), nameIn(code, code)].filter((n): n is string => !!n);
     let best: { rank: number; name: string } | undefined;
@@ -195,6 +200,6 @@ export function searchLanguages(query: string, inLangs: readonly string[] = [], 
     const offered = code in LANGUAGES ? 0 : 3;
     hits.push({ code, en, rank: best.rank + offered, ...(fold(best.name) !== fold(en) && { matched: best.name }) });
   }
-  hits.sort((a, b) => a.rank - b.rank || a.en.localeCompare(b.en));
+  hits.sort((a, b) => a.rank - b.rank || a.en.localeCompare(b.en, ui));
   return hits.slice(0, limit).map(({ code, matched }) => (matched ? { code, matched } : { code }));
 }

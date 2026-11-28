@@ -13,6 +13,7 @@ import { app, hold } from "../app";
 import type { Note } from "../domain/collection";
 import { summarySteps, type Summary } from "../domain/summary";
 import { h, toast } from "./h";
+import { t } from "../i18n/i18n";
 
 /** The page's text width at reading size: the zoomed view's column. */
 const pageWidth = () => Math.min(window.innerWidth, 560) - 48;
@@ -134,7 +135,7 @@ export function finePrint(note: Note): HTMLElement {
   clip.style.marginLeft = `${-PAD}px`; // the page lies where it did
   clip.style.height = `${(SHOWN * K).toFixed(1)}px`;
   clip.style.opacity = String(FAINT);
-  const fine = h("div", { class: "fine empty", "aria-label": "Word notes" }, clip);
+  const fine = h("div", { class: "fine empty", "aria-label": t("Word notes") }, clip);
   const lang = app.summaries.langFor(note);
   void app.summaries.get(note, lang).then((s) => {
     if (!s) return;
@@ -209,21 +210,21 @@ export function zoomInto(fine: HTMLElement, cardTilt: number): void {
   const r = fine.querySelector(".fine-clip")!.getBoundingClientRect();
   const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   // The tiny print's centre lands where the page's top shows in the view.
-  const t = { x: window.innerWidth / 2, y: PAGE_TOP + (SHOWN * K) / K / 2 };
+  const aim = { x: window.innerWidth / 2, y: PAGE_TOP + (SHOWN * K) / K / 2 };
   // Around the box's own transform origin: its centre (the page turns around the same point).
   const cx = c.x - mid.x, cy = c.y - mid.y;
   const step = (dx: number, dy: number, a: number, s: number) => `translate(${dx}px,${dy}px) translate(${cx}px,${cy}px) rotate(${a}deg) scale(${s}) translate(${-cx}px,${-cy}px)`;
-  const dx = t.x - c.x, dy = t.y - c.y;
+  const dx = aim.x - c.x, dy = aim.y - c.y;
   const atRest = step(0, 0, 0, 1);
   const zoomedIn = step(dx, dy, -cardTilt, S);
   // The inverse of zoomedIn: the same functions after it keep the lists alike, so both interpolate in step.
   const undo = `translate(${cx}px,${cy}px) scale(${K}) rotate(${cardTilt}deg) translate(${-cx}px,${-cy}px) translate(${-dx}px,${-dy}px)`;
 
   const scroller = h("div", { class: "sum-scroll" });
-  const view = h("div", { class: "sum-view", role: "dialog", "aria-label": "Word notes" }, scroller);
+  const view = h("div", { class: "sum-view", role: "dialog", "aria-label": t("Word notes") }, scroller);
   view.style.transformOrigin = `${mid.x}px ${mid.y}px`;
   view.style.pointerEvents = "none"; // until it lands
-  const backBtn = h("button", { class: "icon sum-back", "aria-label": "Back" });
+  const backBtn = h("button", { class: "icon sum-back", "aria-label": t("Back") });
   backBtn.innerHTML = ICON_BACK;
   let pg = page(what.note, what.summary, what.lang);
   const sheet = h("div", { class: "sum-sheet" }, pg);
@@ -258,7 +259,7 @@ export function zoomInto(fine: HTMLElement, cardTilt: number): void {
         pg = back;
         langBtn.disabled = false;
         langBtn.textContent = ownName(want);
-        toast("Can't get them now");
+        toast(t("Can't get them now"));
         return;
       }
       if (!streamed)

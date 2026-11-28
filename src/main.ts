@@ -22,6 +22,8 @@ import { Sync } from "./sync";
 import { clear, h } from "./ui/h";
 import { setupInstallPrompt } from "./ui/install";
 import { setupUpdates } from "./ui/update";
+import { t } from "./i18n/i18n";
+import { loadUiLang } from "./i18n/load";
 
 const screens: Screens = { home, study, words, add, edit, addLanguage, settings };
 
@@ -30,6 +32,7 @@ async function boot() {
   try {
     if (import.meta.env.DEV && (await (await import("./dev/hooks")).devHooks())) return launchAway();
     // While this runs the launch screen (src/ui/launch.ts) covers the app; the first screen shown sends it away.
+    await loadUiLang();
     const { store, info } = await Store.open({ onProgress: launchProgress });
     app.store = store;
     console.info("rcfc startup", info);
@@ -64,7 +67,7 @@ async function boot() {
     console.error(e);
     launchAway();
     clear(root);
-    root.appendChild(h("div", { class: "card-box" }, h("h2", {}, "Something went wrong"), h("pre", { class: "small" }, String(e instanceof Error ? (e.stack ?? e.message) : e)), h("button", { class: "primary", onclick: () => location.reload() }, "Reload")));
+    root.appendChild(h("div", { class: "card-box" }, h("h2", {}, t("Something went wrong")), h("pre", { class: "small" }, String(e instanceof Error ? (e.stack ?? e.message) : e)), h("button", { class: "primary", onclick: () => location.reload() }, t("Reload"))));
   }
 }
 

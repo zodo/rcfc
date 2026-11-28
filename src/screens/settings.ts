@@ -6,6 +6,8 @@
 import { app, errorText, page } from "../app";
 import { h, toast } from "../ui/h";
 import { syncParts } from "./sync";
+import { detectUiLang, setUiSetting, t, tn, UI_LANGS, uiSetting, type UiLang } from "../i18n/i18n";
+import { selfName } from "../domain/langs";
 
 declare const __BUILD__: string;
 
@@ -28,30 +30,44 @@ export function settings(): void {
       const data = JSON.parse(await f.text());
       if (data?.app !== "rcfc" || !Array.isArray(data.events)) throw new Error("not an rcfc backup");
       const n = await store.importBackup(data.events);
-      toast(n ? `Restored ${n} events, reloading…` : "Nothing new in that backup");
+      toast(n ? tn(n, "Restored {n} events, reloading…") : t("Nothing new in that backup"));
       if (n) setTimeout(() => location.reload(), 800);
     } catch (err) {
-      toast(`Restore failed: ${errorText(err)}`);
+      toast(t("Restore failed: {error}", { error: errorText(err) }));
     }
   };
 
+  // The app's own words: the phone's language, or one picked here. Strings are read as screens render: it reloads.
+  const own = (l: string) => {
+    const n = selfName(l);
+    return n.charAt(0).toLocaleUpperCase(l) + n.slice(1);
+  };
+  const appLang = h(
+    "select",
+    { name: "app-language", onchange: (e: Event) => (setUiSetting((e.target as HTMLSelectElement).value as UiLang | "auto"), location.reload()) },
+    h("option", { value: "auto" }, t("Automatic ({lang})", { lang: own(detectUiLang()) })),
+    ...UI_LANGS.map((l) => h("option", { value: l }, own(l))),
+  );
+  appLang.value = uiSetting();
+
   page(
     "settings",
-    "Settings",
+    t("Settings"),
+    h("div", { class: "card-box" }, h("label", {}, t("App language"), appLang)),
     h(
       "div",
       { class: "card-box" },
-      h("h2", {}, "Your data"),
+      h("h2", {}, t("Your data")),
       sync.status,
-      h("p", { class: "muted small" }, "Your words are kept on this device and copied to the server. To use them on another device, scan this with its camera or open the link there."),
+      h("p", { class: "muted small" }, t("Your words are kept on this device and copied to the server. To use them on another device, scan this with its camera or open the link there.")),
       ...sync.pairing,
       sync.code,
       h(
         "details",
         { class: "stack" },
-        h("summary", {}, "Backup file"),
-        h("p", { class: "muted small" }, "A copy you keep yourself, apart from sync."),
-        h("div", { class: "row2" }, h("button", { class: "secondary", onclick: download }, "Download"), h("label", { class: "secondary file-btn" }, "Restore", h("input", { type: "file", accept: ".json,application/json", onchange: restore }))),
+        h("summary", {}, t("Backup file")),
+        h("p", { class: "muted small" }, t("A copy you keep yourself, apart from sync.")),
+        h("div", { class: "row2" }, h("button", { class: "secondary", onclick: download }, t("Download")), h("label", { class: "secondary file-btn" }, t("Restore"), h("input", { type: "file", accept: ".json,application/json", onchange: restore }))),
       ),
     ),
     h(
@@ -61,7 +77,7 @@ export function settings(): void {
       h("br"),
       h("a", { href: "https://github.com/zodo/rcfc", target: "_blank", rel: "noopener" }, "GitHub"),
       " · ",
-      h("a", { href: "https://t.me/zzodoo", target: "_blank", rel: "noopener" }, "Feedback in Telegram"),
+      h("a", { href: "https://t.me/zzodoo", target: "_blank", rel: "noopener" }, t("Feedback in Telegram")),
     ),
   );
 }

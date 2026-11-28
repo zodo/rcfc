@@ -10,17 +10,16 @@ import { app, errorText, go, hold, page, subPage } from "../app";
 import type { Note } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
 import { labelPile, pileLabel } from "../domain/labels";
-import { refreshStatuses, statusOf } from "../statuses";
+import { refreshStatuses, statusOf, statusWord } from "../statuses";
 import { append, clear, h, ICON_PEN, langName, toast } from "../ui/h";
 import { editSticker, languageForm, languages, openChip, rememberLanguage, setOpenChip, takeEditNext } from "./languages";
 import { newStickerSheet, paint, pencilSheet, stickersSheet, wordsTarget } from "./stickers";
 import { joinNext } from "./sync";
 import { applyProposal, fallbackPickers, openIfAsked, openYourAi, previewRows, proposal, proposalCount, proposalNotes, throwAway, yourAiSlip, type Proposal } from "./yourai";
+import { t, tn, tx } from "../i18n/i18n";
 
 /** Rows added at a time as the list scrolls into view. */
 const CHUNK = 150;
-
-const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /** A pencil arrow from the note on an empty sticker up to Edit. */
 const ICON_ARROW = '<svg class="pencil-arrow" viewBox="0 0 78 72" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 66 C 30 64, 52 50, 57 10"/><path d="M50 19 L57 8 L63 19"/></svg>';
@@ -34,7 +33,7 @@ interface Row {
 type Mode = "list" | "select" | "edit";
 
 /** The title line: Words, and the Your AI slip. */
-const titleLine = () => h("div", { class: "title-line" }, h("h1", {}, "Words"), yourAiSlip());
+const titleLine = () => h("div", { class: "title-line" }, h("h1", {}, t("Words")), yourAiSlip());
 
 export function words(): void {
   const p = proposal();
@@ -56,7 +55,7 @@ export function words(): void {
   let shown = 0;
   const rows = new Map<EntityId, Row>();
 
-  const q = h("input", { type: "search", placeholder: "Search", autocomplete: "off", "aria-label": "Search" });
+  const q = h("input", { type: "search", placeholder: t("Search"), autocomplete: "off", "aria-label": t("Search") });
   const info = h("div", { class: "select-info" });
   const list = h("div", { class: "list" });
   const more = h("div", { class: "list-more", "aria-hidden": "true" });
@@ -67,28 +66,28 @@ export function words(): void {
       try {
         await f();
       } catch (e) {
-        toast(`Could not save: ${errorText(e)}`);
+        toast(t("Could not save: {error}", { error: errorText(e) }));
       }
       busy(false);
     });
     return b;
   };
-  const stickBtn = btn("Stickers", "secondary sticker-btn", async () => stickersSheet(wordsTarget([...selected]), () => (labelId !== undefined ? rebuild() : undefined)));
-  const knowBtn = btn("I know", "primary", async () => {
+  const stickBtn = btn(t("Stickers"), "secondary sticker-btn", async () => stickersSheet(wordsTarget([...selected]), () => (labelId !== undefined ? rebuild() : undefined)));
+  const knowBtn = btn(t("I know"), "primary", async () => {
     const n = await store.markKnown([...selected]);
-    toast(`${plural(n, "word")} marked as known`);
+    toast(tn(n, "{n} words marked as known"));
     await afterAnswers();
   });
-  const unknownBtn = btn("Don't know", "secondary dunno", async () => {
+  const unknownBtn = btn(t("Don't know"), "secondary dunno", async () => {
     const r = await store.markUnknown([...selected]);
-    toast([r.forgotten ? `${plural(r.forgotten, "word")} to review soon` : "", r.next ? `${plural(r.next, "word")} to learn next` : ""].filter(Boolean).join(", "));
+    toast([r.forgotten ? tn(r.forgotten, "{n} words to review soon") : "", r.next ? tn(r.next, "{n} words to learn next") : ""].filter(Boolean).join(", "));
     await afterAnswers();
   });
-  const delBtn = btn("Delete", "danger", async () => {
+  const delBtn = btn(t("Delete"), "danger", async () => {
     const ids = [...selected];
-    if (!confirm(`Delete ${plural(ids.length, "word")}? Their review history is kept for the model.`)) return;
+    if (!confirm(tn(ids.length, "Delete {n} words? Their review history is kept for the model."))) return;
     await store.append(ids.map((note_id) => store.factory.make("note_deleted", { note_id })));
-    toast(`Deleted ${plural(ids.length, "word")}`);
+    toast(tn(ids.length, "Deleted {n} words"));
     selected.clear();
     rebuild();
   });
@@ -100,7 +99,7 @@ export function words(): void {
   const showStatus = (n: Note, st: HTMLElement) => {
     const s = statusOf(n);
     st.className = `w-p small st-${s ?? "pending"}`;
-    st.textContent = s ?? "";
+    st.textContent = s ? statusWord(s) : "";
   };
 
   /** Re-predict a week ahead for the words listed, then update the statuses shown. */
@@ -154,12 +153,12 @@ export function words(): void {
   function renderInfo() {
     clear(info);
     if (mode === "edit") {
-      append(info, [h("span", { class: "small" }, "Tap words to stick on or peel off"), link("Done", toList)]);
+      append(info, [h("span", { class: "small" }, t("Tap words to stick on or peel off")), link(t("Done"), toList)]);
     } else if (mode === "list") {
-      const count = q.value ? plural(found.length, "match", "matches") : plural(found.length, "word");
+      const count = q.value ? tn(found.length, "{n} matches") : tn(found.length, "{n} words");
       append(info, [
         h("span", { class: "muted small" }, count),
-        h("span", { class: "info-links" }, labelId !== undefined ? link("Edit", () => setMode("edit"), " edit-link") : null, found.length ? link("Select", () => setMode("select")) : null),
+        h("span", { class: "info-links" }, labelId !== undefined ? link(t("Edit"), () => setMode("edit"), " edit-link") : null, found.length ? link(t("Select"), () => setMode("select")) : null),
       ]);
     } else {
       const allOn = found.length > 0 && found.every((n) => selected.has(n.id));
@@ -168,7 +167,7 @@ export function words(): void {
         for (const [id, r] of rows) r.el.classList.toggle("selected", selected.has(id));
         renderInfo();
       };
-      append(info, [h("span", { class: "muted small" }, `${selected.size} selected`), h("span", { class: "info-links" }, link(allOn ? "Select none" : `Select all ${found.length}`, toggleAll), link("Cancel", () => setMode("list")))]);
+      append(info, [h("span", { class: "muted small" }, t("{n} selected", { n: selected.size })), h("span", { class: "info-links" }, link(allOn ? t("Select none") : t("Select all {n}", { n: found.length }), toggleAll), link(t("Cancel"), () => setMode("list")))]);
     }
     busy(false);
   }
@@ -184,7 +183,7 @@ export function words(): void {
       saving = Promise.resolve();
       el.classList.toggle("stuck", !on);
       el.setAttribute("aria-pressed", String(!on));
-      toast(`Could not save: ${errorText(e)}`);
+      toast(t("Could not save: {error}", { error: errorText(e) }));
     }
   }
 
@@ -236,8 +235,8 @@ export function words(): void {
     // A sticker with no words: the sheet says so, and a pencil note points at Edit.
     const none = mode === "list" && labelId !== undefined && !found.length && !q.value;
     list.classList.toggle("none", none);
-    if (none) list.prepend(h("p", { class: "none-line" }, "No words yet."), h("span", { class: "pencil-note", "aria-hidden": "true" }, "add words"), svg(ICON_ARROW));
-    else if (!found.length && q.value) list.prepend(h("p", { class: "muted center" }, "No matches."));
+    if (none) list.prepend(h("p", { class: "none-line" }, t("No words yet.")), h("span", { class: "pencil-note", "aria-hidden": "true" }, t("add words")), svg(ICON_ARROW));
+    else if (!found.length && q.value) list.prepend(h("p", { class: "muted center" }, t("No matches.")));
     list.classList.toggle("hidden", !found.length && !q.value && !none);
     renderInfo();
   }
@@ -258,15 +257,15 @@ export function words(): void {
     : h(
         "div",
         { class: "card-box center" },
-        h("p", {}, "No words yet."),
-        h("button", { class: "primary", onclick: () => go.add() }, "Add a word"),
-        h("button", { class: "secondary", onclick: () => openYourAi() }, "Use your AI"),
+        h("p", {}, t("No words yet.")),
+        h("button", { class: "primary", onclick: () => go.add() }, t("Add a word")),
+        h("button", { class: "secondary", onclick: () => openYourAi() }, t("Use your AI")),
         // A reinstall (or a new phone) starts empty: the words are on the account the other device uses.
-        h("p", { class: "muted small" }, "Words on another device? ", h("button", { class: "link", type: "button", onclick: () => (joinNext(), go.settings()) }, "Get them here")),
+        h("p", { class: "muted small" }, ...tx("Words on another device? {link}", { link: h("button", { class: "link", type: "button", onclick: () => (joinNext(), go.settings()) }, t("Get them here")) })),
       );
   // + adds to the open language, else to the last one used; with a sticker open, the word gets it.
   const addWord = () => (openLang && rememberLanguage(openLang), go.add());
-  const tools = h("div", { class: "word-tools" }, q, h("button", { class: "primary add-btn", onclick: addWord, "aria-label": "Add a word" }, "+"));
+  const tools = h("div", { class: "word-tools" }, q, h("button", { class: "primary add-btn", onclick: addWord, "aria-label": t("Add a word") }, "+"));
   const chip = (key: string, label: string) => h("button", { class: "chip", "aria-pressed": "false", onclick: () => (setOpenChip(key), go.words()) }, label);
   const langRow =
     langs.length > 1
@@ -292,11 +291,11 @@ export function words(): void {
         b.append(h("span", { class: "t" }, l.name));
         return paint(b, l);
       }
-      const pen = h("button", { class: "pen", "aria-label": `Rename or delete ${l.name}`, onclick: () => pencilSheet(l.id, (now) => (setOpenChip(now === undefined ? null : labelPile(now)), go.words())) });
+      const pen = h("button", { class: "pen", "aria-label": t("Rename or delete {sticker}", { sticker: l.name }), onclick: () => pencilSheet(l.id, (now) => (setOpenChip(now === undefined ? null : labelPile(now)), go.words())) });
       pen.innerHTML = ICON_PEN;
       return paint(h("span", { class: "chip sticker on" }, h("button", { class: "t", "aria-pressed": "true", onclick: () => (setOpenChip(null), go.words()) }, l.name), pen), l);
     }),
-    h("button", { class: "chip new-sticker", onclick: () => newStickerSheet(editSticker) }, "+ Sticker"),
+    h("button", { class: "chip new-sticker", onclick: () => newStickerSheet(editSticker) }, t("+ Sticker")),
   );
   const chips = h("div", { class: "chip-rows" }, langRow, stickRow);
   // Edit's dot stickers take the open sticker's colour.
@@ -322,35 +321,35 @@ export function words(): void {
  */
 function preview(p: Proposal): void {
   const count = proposalCount(p);
-  const info = h("div", { class: "select-info" }, h("span", { class: "pen pv-count" }, count || "Nothing in this reply changes your words"));
+  const info = h("div", { class: "select-info" }, h("span", { class: "pen pv-count" }, count || t("Nothing in this reply changes your words")));
   const list = h("div", { class: "list pv-list" }, ...previewRows(p));
-  const notes = proposalNotes(p).map((t) => h("p", { class: "muted small pv-note" }, t));
-  const away = h("button", { class: "secondary", type: "button", onclick: () => (throwAway(), go.words()) }, "Throw away");
-  const apply = h("button", { class: "primary", type: "button", disabled: !count }, "Apply");
+  const notes = proposalNotes(p).map((x) => h("p", { class: "muted small pv-note" }, x));
+  const away = h("button", { class: "secondary", type: "button", onclick: () => (throwAway(), go.words()) }, t("Throw away"));
+  const apply = h("button", { class: "primary", type: "button", disabled: !count }, t("Apply"));
   apply.addEventListener("click", async () => {
     apply.disabled = away.disabled = true;
     try {
       await applyProposal(p);
     } catch (e) {
-      toast(`Could not save: ${errorText(e)}`);
+      toast(t("Could not save: {error}", { error: errorText(e) }));
     }
     go.words();
   });
-  page("words", h("div", { class: "title-line" }, h("h1", {}, "Words")), info, fallbackPickers(p, () => go.words()), list, ...notes);
+  page("words", h("div", { class: "title-line" }, h("h1", {}, t("Words"))), info, fallbackPickers(p, () => go.words()), list, ...notes);
   document.querySelector("nav.nav:not(.select-actions)")?.classList.add("hidden");
   app.root.appendChild(h("div", { class: "nav select-actions pv-actions" }, away, apply));
   hold(() => (throwAway(), go.words()));
 }
 
 function svg(markup: string): Element {
-  const t = document.createElement("template");
-  t.innerHTML = markup;
-  return t.content.firstElementChild!;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = markup;
+  return tpl.content.firstElementChild!;
 }
 
 /** Edit a word: the card editor, filled in (src/screens/card.ts). */
 export { editCard as edit } from "./card";
 
 export function addLanguage(): void {
-  subPage("words", "Add a language", () => go.words(), languageForm(() => go.add()));
+  subPage("words", t("Add a language"), () => go.words(), languageForm(() => go.add()));
 }

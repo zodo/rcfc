@@ -36,6 +36,7 @@ import { cardShadow } from "../ui/shadow";
 import { finePrint, zoomed, zoomInto } from "../ui/fineprint";
 import { EDGE, Turn } from "../ui/turn";
 import { languages, lastLanguage, rememberLanguage } from "./languages";
+import { t, tn } from "../i18n/i18n";
 
 /** Cards drawn under the top one; the pile's shadow stands in for the rest. */
 const SHOWN = 6;
@@ -53,10 +54,10 @@ const RATING: Record<Dir, Rating> = { [-1]: 1, 1: 3, 2: 4 };
  */
 const LEARN = 3;
 const THROWS_KEY = "rcfc:throws";
-const NOTE: Record<Dir, { name: string; text: string; side: string }> = {
-  [-1]: { name: "again", text: "again", side: "l" },
-  1: { name: "good", text: "got it", side: "r" },
-  2: { name: "easy", text: "easy", side: "u" },
+const NOTE: Record<Dir, { name: string; text: () => string; side: string }> = {
+  [-1]: { name: "again", text: () => t("again"), side: "l" },
+  1: { name: "good", text: () => t("got it"), side: "r" },
+  2: { name: "easy", text: () => t("easy"), side: "u" },
 };
 function throws(): Record<string, number> {
   try {
@@ -66,10 +67,10 @@ function throws(): Record<string, number> {
   }
 }
 function threw(dir: Dir): void {
-  const t = throws();
-  t[NOTE[dir].name] = (t[NOTE[dir].name] ?? 0) + 1;
+  const n = throws();
+  n[NOTE[dir].name] = (n[NOTE[dir].name] ?? 0) + 1;
   try {
-    localStorage.setItem(THROWS_KEY, JSON.stringify(t));
+    localStorage.setItem(THROWS_KEY, JSON.stringify(n));
   } catch {
     /* storage unavailable: the notes just stay */
   }
@@ -96,12 +97,12 @@ export async function study(want?: string): Promise<void> {
   const from = app.opening?.pile === s.pile ? app.opening : null;
   app.opening = null;
   if (!(await s.startNow())) {
-    fullScreen(h("p", { class: "muted center" }, "Preparing…"));
+    fullScreen(h("p", { class: "muted center" }, t("Preparing…")));
     await s.start();
   }
-  const t = new Table(s);
-  t.next();
-  if (from) t.dropIn(from.rect, from.copy);
+  const table = new Table(s);
+  table.next();
+  if (from) table.dropIn(from.rect, from.copy);
 }
 
 interface Faces {
@@ -135,8 +136,8 @@ function faces(card: Card, note: Note, picTilt: "l" | "r", covered = false): Fac
   /** The user's own note on a side, in pencil. */
   const memo = (text: string | undefined, l: string) => (text?.trim() ? h("div", { class: "memo", lang: l }, text.trim()) : null);
   const target = [
-    h("div", { class: "face", lang: lang.from }, note.fields.front, speakBtn("Pronounce", say, "speak inline")),
-    example ? h("div", { class: "example", lang: lang.from }, example, speakBtn("Say the example", () => void app.speech.say(example, lang.from), "speak small")) : null,
+    h("div", { class: "face", lang: lang.from }, note.fields.front, speakBtn(t("Pronounce"), say, "speak inline")),
+    example ? h("div", { class: "example", lang: lang.from }, example, speakBtn(t("Say the example"), () => void app.speech.say(example, lang.from), "speak small")) : null,
     memo(note.fields.memo_target, lang.from),
   ];
   // A reverse card's cream side also gets the example with the word blanked out (a cloze):
@@ -181,7 +182,7 @@ class Table {
   private sayUp: (() => void) | null = null;
 
   constructor(private s: StudySession) {
-    const close = h("button", { class: "icon", "aria-label": "Close", onclick: () => go.home() });
+    const close = h("button", { class: "icon", "aria-label": t("Close"), onclick: () => go.home() });
     close.innerHTML = ICON_CLOSE;
     this.status = h("span", { class: "small" });
     this.recall = h("span", { class: "small recall" });
@@ -239,7 +240,7 @@ class Table {
     this.status.textContent = "";
     this.recall.textContent = "";
     const fresh = s.answered > 0; // finished just now: the check is drawn in, the cards move over
-    const title = h("div", { class: "finish-title" }, !done ? "Nothing due" : rounds ? "Bonus done" : "Done for today");
+    const title = h("div", { class: "finish-title" }, !done ? t("Nothing due") : rounds ? t("Bonus done") : t("Done for today"));
     const fin = h("div", { class: "finish" }, done ? checks(rounds, fresh, this.seed) : null, title);
     // Words not done today: more, and all of them on a sticker that has more than that left.
     const more = s.moreCount();
@@ -247,9 +248,9 @@ class Table {
     const offers: { kind: Deal; cards: string; note: string }[] = [];
     if (more) {
       const all = s.label !== undefined && rest <= more;
-      offers.push({ kind: "more", cards: `+${more}`, note: all ? `all ${more} left` : rest > more ? `${more} more` : rounds ? `another ${more}?` : `tap for ${more} more` });
+      offers.push({ kind: "more", cards: `+${more}`, note: all ? tn(more, "all {n} left") : rest > more ? tn(more, "{n} more") : rounds ? tn(more, "another {n}?") : tn(more, "tap for {n} more") });
     }
-    if (more && rest > more) offers.push({ kind: "rest", cards: `${rest}`, note: `all ${rest} left` });
+    if (more && rest > more) offers.push({ kind: "rest", cards: `${rest}`, note: tn(rest, "all {n} left") });
     let hands: HTMLElement | null = null;
     if (offers.length) {
       hands = h(
@@ -268,7 +269,7 @@ class Table {
       fin.append(hands);
     }
     // The big button first: the pile's room is measured below, and opened from the table there were no buttons yet.
-    this.controls.replaceChildren(h("button", { class: "primary wide big", onclick: () => go.home() }, "Back to the table"));
+    this.controls.replaceChildren(h("button", { class: "primary wide big", onclick: () => go.home() }, t("Back to the table")));
     this.pile.append(fin);
     if (crossed.length) {
       // Today's cards move into the room between the title and the handfuls.
@@ -282,9 +283,9 @@ class Table {
       this.crossed.moveTo(at.dy, at.s, !fresh);
       const y = box.height / 2 + at.dy - at.h / 2;
       const n = crossed.length;
-      const tap = h("button", { class: "cross-tap", "aria-label": n === 1 ? "Today's card again" : `Today's ${n} again`, onclick: () => void this.again(crossed) });
+      const tap = h("button", { class: "cross-tap", "aria-label": tn(n, "Today's {n} cards again"), onclick: () => void this.again(crossed) });
       Object.assign(tap.style, { left: `${(box.width - at.w) / 2}px`, top: `${y}px`, width: `${at.w}px`, height: `${at.h}px` });
-      const note = h("div", { class: "cross-note" }, n === 1 ? "tap for today's card again" : `tap for today's ${n} again`);
+      const note = h("div", { class: "cross-note" }, tn(n, "tap for today's {n} cards again"));
       note.style.top = `${y + at.h + 10}px`;
       fin.append(tap, note);
     }
@@ -306,7 +307,7 @@ class Table {
     try {
       await (kind === "rest" ? this.s.rest() : this.s.more());
     } catch (e) {
-      toast(`Could not deal: ${errorText(e)}`);
+      toast(t("Could not deal: {error}", { error: errorText(e) }));
       return;
     } finally {
       this.dealing = false;
@@ -430,8 +431,8 @@ class Table {
       el.dataset.light = (d * 0.25).toFixed(2);
     }
     // The pile's own shadow: deeper while it's thick, lighter as it shrinks.
-    const t = Math.min(Math.max(0, this.left - 1), 40) * 0.12;
-    this.pileShadow.style.boxShadow = this.left > 1 ? `0 ${(1 + t).toFixed(1)}px ${(2 + t * 2.5).toFixed(1)}px rgb(var(--shadow) / ${(0.14 + t * 0.012).toFixed(3)})` : "none";
+    const d = Math.min(Math.max(0, this.left - 1), 40) * 0.12;
+    this.pileShadow.style.boxShadow = this.left > 1 ? `0 ${(1 + d).toFixed(1)}px ${(2 + d * 2.5).toFixed(1)}px rgb(var(--shadow) / ${(0.14 + d * 0.012).toFixed(3)})` : "none";
     relight(this.el);
     this.shown = true;
   }
@@ -463,22 +464,22 @@ class Table {
     void app.speech.ahead([card.id, ...coming]); // their word and example, so they speak at once
     void app.summaries.ahead([card.id, ...coming]); // and their notes
     this.left = left;
-    this.status.textContent = pick.kind === "new" ? "New word" : `${left} left`;
+    this.status.textContent = pick.kind === "new" ? t("New word") : tn(left, "{n} left");
     this.recall.textContent = pick.p !== undefined ? `recall ${(pick.p * 100).toFixed(0)}%` : "";
     // The top card was the peeked one in most cases; otherwise it takes that spot anyway.
     this.pile.querySelector(`.under[data-i="${this.n}"]`)?.remove();
     this.peekId = null;
 
     const f = faces(card, note, this.n % 2 ? "r" : "l");
-    const t = throws();
-    for (const dir of [-1, 1, 2] as Dir[]) if ((t[NOTE[dir].name] ?? 0) < LEARN) f.back.append(h("div", { class: `note ${NOTE[dir].side}`, "aria-hidden": "true" }, NOTE[dir].text));
+    const thrown = throws();
+    for (const dir of [-1, 1, 2] as Dir[]) if ((thrown[NOTE[dir].name] ?? 0) < LEARN) f.back.append(h("div", { class: `note ${NOTE[dir].side}`, "aria-hidden": "true" }, NOTE[dir].text()));
     const shRest = h("div", { class: "sh rest", "data-light": "0.6" });
     const shLift = h("div", { class: "sh lift", "data-light": "1.7" });
     const shadow = h("div", { class: "shs" }, shRest, shLift);
     // Each face's bottom edge, shaded with it while it turns.
     const lip = (geom: "front" | "back", side: HTMLElement) => h("div", { class: `lip ${geom}${side.classList.contains("known") ? " known" : ""}` }, h("div", { class: "shade" }));
     const flipper = h("div", { class: "flipper" }, f.front, f.back, lip("front", f.front), lip("back", f.back), h("div", { class: "rim l" }), h("div", { class: "rim r" }));
-    const stamps = { good: h("div", { class: "stamp good" }, "got it"), again: h("div", { class: "stamp again" }, "again"), easy: h("div", { class: "stamp easy" }, "easy") };
+    const stamps = { good: h("div", { class: "stamp good" }, t("got it")), again: h("div", { class: "stamp again" }, t("again")), easy: h("div", { class: "stamp easy" }, t("easy")) };
     const el = h("div", { class: "flashcard" }, shadow, flipper, stamps.good, stamps.again, stamps.easy);
     el.style.zIndex = "20";
     this.pile.append(el);
@@ -503,8 +504,8 @@ class Table {
     const pencil = () => {
       const b = h("button", {
         class: "edit-card",
-        "aria-label": "Edit card",
-        title: "Edit card",
+        "aria-label": t("Edit card"),
+        title: t("Edit card"),
         onclick: () => {
           if (busy) return;
           s.keepTurned(card.id, performance.now() - shownAt);
@@ -517,8 +518,8 @@ class Table {
     f.front.append(pencil());
     f.back.append(pencil());
 
-    const reveal = h("button", { class: "secondary wide big", onclick: () => doReveal() }, "Show answer");
-    const ratings = h("div", { class: "ratings two" }, h("button", { class: "rate r1", onclick: () => answer(-1) }, "Again"), h("button", { class: "rate r3", onclick: () => answer(1) }, "Got it"));
+    const reveal = h("button", { class: "secondary wide big", onclick: () => doReveal() }, t("Show answer"));
+    const ratings = h("div", { class: "ratings two" }, h("button", { class: "rate r1", onclick: () => answer(-1) }, t("Again")), h("button", { class: "rate r3", onclick: () => answer(1) }, t("Got it")));
     this.controls.replaceChildren(reveal);
 
     /** Where the card is turning to, in degrees: every turn adds half a turn the same way. */
@@ -595,14 +596,14 @@ class Table {
       if (dir === -1) {
         // Back under the pile: out to the side, then tucked beneath, into the bottom spot.
         const bottom = this.n + this.left;
-        const t = this.pose(bottom);
+        const to = this.pose(bottom);
         body.spring({ x: -body.w * 0.78, y: body.y + 6, r: body.r - 7, lift: 1 }, { k: 520, c: 34 });
         el.style.zIndex = "19";
         setTimeout(() => {
           el.style.zIndex = "1"; // under every sheet, over the pile's shadow
           for (const st of Object.values(stamps)) st.animate([{ opacity: st.style.opacity }, { opacity: 0 }], { duration: 250, fill: "forwards" });
           body.unpivot();
-          body.spring({ x: t.x, y: t.y, r: t.r, lift: 0 }, {
+          body.spring({ x: to.x, y: to.y, r: to.r, lift: 0 }, {
             k: 260,
             c: 26,
             done: () => {
@@ -623,7 +624,7 @@ class Table {
       try {
         await s.answer(card, RATING[dir], duration);
       } catch (e) {
-        toast(`Could not save: ${errorText(e)}`);
+        toast(t("Could not save: {error}", { error: errorText(e) }));
         this.crossed.show(this.crossCards()); // it isn't done after all
         this.show(pick, left); // nothing was saved: the same card again
         return;

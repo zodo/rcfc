@@ -10,6 +10,7 @@ import type { Hold } from "./router";
 import type { Store } from "./store";
 import type { Sync } from "./sync";
 import { append, clear, h } from "./ui/h";
+import { t } from "./i18n/i18n";
 
 export type Tab = "home" | "words" | "settings";
 /** "study" covers the full-screen study flow (no tab bar). */
@@ -118,7 +119,7 @@ function nav(active: Tab) {
     const to = () => go[s]();
     return h("button", { class: `nav-item${active === s ? " active" : ""}`, onclick: () => (leaveGuard?.(to) ? undefined : to()), "aria-label": label }, icon, h("span", {}, label));
   };
-  return h("nav", { class: "nav" }, item("home", "Study"), item("words", "Words"), item("settings", "Settings"));
+  return h("nav", { class: "nav" }, item("home", t("Study")), item("words", t("Words")), item("settings", t("Settings")));
 }
 
 type Body = (Node | string | null | false)[];
@@ -130,7 +131,7 @@ export function page(active: Tab, title: string | Node, ...body: Body): void {
 
 /** A screen reached from a tab (add, edit, import): a back button instead of a title row of its own. */
 export function subPage(active: Tab, title: string, back: () => void, ...body: Body): void {
-  const b = h("button", { class: "icon back", onclick: back, "aria-label": "Back" });
+  const b = h("button", { class: "icon back", onclick: back, "aria-label": t("Back") });
   b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   show(active, h("header", { class: "top sub" }, b, h("h1", {}, title)), body);
 }

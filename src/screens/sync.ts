@@ -4,8 +4,7 @@ import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
 import type { SyncStatus } from "../sync";
 import { h, toast } from "../ui/h";
-
-const wordsText = (n: number) => `${n} word${n === 1 ? "" : "s"}`;
+import { t, tn, uiLang } from "../i18n/i18n";
 
 /** How many words the account with this code has (the connector's sign-in check); undefined offline. */
 async function wordsIn(code: string): Promise<number | undefined> {
@@ -26,17 +25,17 @@ async function wordsIn(code: string): Promise<number | undefined> {
 export function askToJoin(code: string): void {
   const { store, sync, root } = app;
   const mine = store.col.liveNotes().length;
-  const theirs = h("p", { class: "muted" }, "Looking up its words…");
+  const theirs = h("p", { class: "muted" }, t("Looking up its words…"));
   void wordsIn(code).then((n) => {
     if (n === undefined) theirs.remove();
-    else theirs.textContent = n ? `The account with this sync code has ${wordsText(n)}.` : "The account with this sync code has no words yet.";
+    else theirs.textContent = n ? tn(n, "The account with this sync code has {n} words.") : t("The account with this sync code has no words yet.");
   });
   const close = sheet(
-    "Join an account",
-    "Join this account?",
+    t("Join an account"),
+    t("Join this account?"),
     theirs,
-    h("p", {}, mine ? `Your ${wordsText(mine)} on this device are added to it for good, and this device stays in step with it from now on.` : "Its words come to this device, and this device stays in step with it from now on."),
-    h("p", { class: "muted small" }, "Only join an account that's yours. Whoever has its sync code sees and changes all its words."),
+    h("p", {}, mine ? tn(mine, "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.") : t("Its words come to this device, and this device stays in step with it from now on.")),
+    h("p", { class: "muted small" }, t("Only join an account that's yours. Whoever has its sync code sees and changes all its words.")),
     h(
       "button",
       {
@@ -44,25 +43,25 @@ export function askToJoin(code: string): void {
         class: "primary",
         onclick: async () => {
           close();
-          root.replaceChildren(h("p", { class: "muted center" }, "Getting the words…"));
+          root.replaceChildren(h("p", { class: "muted center" }, t("Getting the words…")));
           await sync.join(code);
           location.reload();
         },
       },
-      "Join",
+      t("Join"),
     ),
-    h("button", { type: "button", class: "secondary", onclick: () => close() }, mine ? "Keep my own words" : "Not now"),
+    h("button", { type: "button", class: "secondary", onclick: () => close() }, mine ? t("Keep my own words") : t("Not now")),
   );
 }
 
 function syncStatusText(st: SyncStatus): string {
-  if (st.state === "syncing") return "Syncing…";
-  if (st.state === "offline") return "Offline. Changes sync when you're back online.";
-  if (st.state === "error") return `Sync failed: ${st.error}`;
-  if (!st.lastOk) return "Not synced yet.";
+  if (st.state === "syncing") return t("Syncing…");
+  if (st.state === "offline") return t("Offline. Changes sync when you're back online.");
+  if (st.state === "error") return t("Sync failed: {error}", { error: st.error ?? "" });
+  if (!st.lastOk) return t("Not synced yet.");
   const d = new Date(st.lastOk);
   const sameDay = d.toDateString() === new Date().toDateString();
-  return `Synced ${sameDay ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.`;
+  return t("Synced {when}.", { when: sameDay ? d.toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleString(uiLang(), { dateStyle: "medium", timeStyle: "short" }) });
 }
 
 let joinAsked = false;
@@ -79,7 +78,7 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
   sync.onStatus = (st) => {
     if (status.isConnected) status.textContent = syncStatusText(st);
   };
-  const qr = h("div", { class: "qr", role: "img", "aria-label": "QR code of the pairing link" });
+  const qr = h("div", { class: "qr", role: "img", "aria-label": t("QR code of the pairing link") });
   qr.innerHTML = renderSVG(link, { pixelSize: 4 });
 
   const input = h("input", { name: "code", autocomplete: "off", autocapitalize: "characters", spellcheck: false, placeholder: "ABCD-EFGH-IJKL-MNOP" });
@@ -91,29 +90,29 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
       onsubmit: async (e: Event) => {
         e.preventDefault();
         const code = parseSyncCode(input.value);
-        if (!code) return void (hint.textContent = "That isn't a valid code. It has 16 letters and digits.");
-        if (code === sync.code) return void (hint.textContent = "This device already uses that code.");
+        if (!code) return void (hint.textContent = t("That isn't a valid code. It has 16 letters and digits."));
+        if (code === sync.code) return void (hint.textContent = t("This device already uses that code."));
         hint.textContent = "";
         askToJoin(code);
       },
     },
-    h("label", {}, "Code from the other device", input),
+    h("label", {}, t("Code from the other device"), input),
     hint,
-    h("button", { class: "secondary", type: "submit" }, "Join"),
+    h("button", { class: "secondary", type: "submit" }, t("Join")),
   );
 
   const code = h(
     "details",
     { class: "stack" },
-    h("summary", {}, "Sync code"),
+    h("summary", {}, t("Sync code")),
     h("code", { class: "sync-code" }, formatSyncCode(sync.code)),
-    h("p", { class: "muted small" }, "Whoever has this code can read and change your words, so keep it private."),
+    h("p", { class: "muted small" }, t("Whoever has this code can read and change your words, so keep it private.")),
     join,
   );
   if (joinAsked) {
     joinAsked = false;
     code.open = true;
-    hint.textContent = "It's in Settings on the other device, under Sync code.";
+    hint.textContent = t("It's in Settings on the other device, under Sync code.");
     requestAnimationFrame(() => {
       input.scrollIntoView({ block: "center" });
       input.focus();
@@ -135,15 +134,15 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
             onclick: async () => {
               try {
                 await navigator.clipboard.writeText(link);
-                toast("Link copied");
+                toast(t("Link copied"));
               } catch {
-                prompt("Copy this link", link);
+                prompt(t("Copy this link"), link);
               }
             },
           },
-          "Copy link",
+          t("Copy link"),
         ),
-        h("button", { class: "secondary", type: "button", onclick: () => void sync.now() }, "Sync now"),
+        h("button", { class: "secondary", type: "button", onclick: () => void sync.now() }, t("Sync now")),
       ),
     ],
     code,
@@ -163,7 +162,7 @@ export function takeLink(): void {
   const url = location.pathname + location.search;
   if (code === app.sync.code) {
     history.replaceState(history.state, "", url);
-    return toast("This device already uses that sync code");
+    return toast(t("This device already uses that sync code"));
   }
   history.replaceState({ name: "home", args: [] }, "", url);
   history.pushState({ name: "settings", args: [] }, "");

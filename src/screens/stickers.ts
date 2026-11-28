@@ -6,8 +6,8 @@ import type { Label } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
 import { LABEL_COLORS, LABEL_MAX, labelColor, labelName } from "../domain/labels";
 import { h, toast } from "../ui/h";
+import { t, tn, tx } from "../i18n/i18n";
 
-const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 
 /** Give an element (and what is inside it) a sticker's paper colour; it follows later changes (`repaint`). */
 export function paint<E extends HTMLElement>(el: E, l: Pick<Label, "id" | "color">): E {
@@ -36,18 +36,18 @@ async function saving(f: () => Promise<void>): Promise<void> {
   try {
     await f();
   } catch (e) {
-    toast(`Could not save: ${errorText(e)}`);
+    toast(t("Could not save: {error}", { error: errorText(e) }));
   }
 }
 
 /** "New sticker": a name, then it is made (or the one with that name found) and `made` gets it. */
 export function newStickerSheet(made: (id: EntityId) => void): void {
   const name = nameInput();
-  const go = h("button", { class: "primary wide", type: "submit", disabled: true }, "Make sticker");
+  const go = h("button", { class: "primary wide", type: "submit", disabled: true }, t("Make sticker"));
   name.addEventListener("input", () => (go.disabled = !labelName(name.value)));
   const close = sheet(
-    "New sticker",
-    "New sticker",
+    t("New sticker"),
+    t("New sticker"),
     h(
       "form",
       {
@@ -62,7 +62,7 @@ export function newStickerSheet(made: (id: EntityId) => void): void {
           });
         },
       },
-      h("label", {}, "Name", name),
+      h("label", {}, t("Name"), name),
       go,
     ),
   );
@@ -118,20 +118,20 @@ export function stickersSheet(target: StickerTarget, changed: () => void): void 
           },
           h("span", { class: `box ${state}`, "aria-hidden": "true" }),
           stickerTag(l),
-          state === "some" ? h("span", { class: "n small" }, `${on} of ${n}`) : null,
+          state === "some" ? h("span", { class: "n small" }, t("{on} of {n}", { on, n })) : null,
         );
       }),
     );
   };
   render();
   const name = nameInput();
-  name.placeholder = "New sticker";
+  name.placeholder = t("New sticker");
   name.required = false;
-  name.setAttribute("aria-label", "New sticker");
-  const add = h("button", { class: "secondary", type: "submit" }, "Stick");
+  name.setAttribute("aria-label", t("New sticker"));
+  const add = h("button", { class: "secondary", type: "submit" }, t("Stick"));
   const close = sheet(
-    "Stickers",
-    n === 1 ? "Stickers" : `Stickers for ${plural(n, "word")}`,
+    t("Stickers"),
+    n === 1 ? t("Stickers") : tn(n, "Stickers for {n} words"),
     rows,
     h(
       "form",
@@ -152,7 +152,7 @@ export function stickersSheet(target: StickerTarget, changed: () => void): void 
       name,
       add,
     ),
-    h("button", { class: "primary wide", type: "button", onclick: () => close() }, "Done"),
+    h("button", { class: "primary wide", type: "button", onclick: () => close() }, t("Done")),
   );
 }
 
@@ -167,14 +167,14 @@ export function pencilSheet(id: EntityId, changed: (now: EntityId | undefined) =
   if (!label) return;
   const words = store.col.labelNotes(id).length;
   const name = nameInput(label.name);
-  const rename = h("button", { class: "primary wide", type: "submit" }, "Rename");
+  const rename = h("button", { class: "primary wide", type: "submit" }, t("Rename"));
   name.addEventListener("input", () => {
     const other = store.col.labelByName(name.value);
-    rename.textContent = other && other.id !== id ? `Merge into ${other.name}` : "Rename";
+    rename.textContent = other && other.id !== id ? t("Merge into {sticker}", { sticker: other.name }) : t("Rename");
     rename.disabled = !labelName(name.value);
   });
   // Its colour: a row of dot stickers, the current one ringed; a tap changes it at once.
-  const swatches = h("div", { class: "swatches", role: "radiogroup", "aria-label": "Colour" });
+  const swatches = h("div", { class: "swatches", role: "radiogroup", "aria-label": t("Colour") });
   const renderSwatches = () =>
     swatches.replaceChildren(
       ...LABEL_COLORS.map((c) => {
@@ -200,7 +200,7 @@ export function pencilSheet(id: EntityId, changed: (now: EntityId | undefined) =
   renderSwatches();
   const close = sheet(
     label.name,
-    h("span", {}, "Sticker ", stickerTag(label)),
+    h("span", {}, ...tx("Sticker {sticker}", { sticker: stickerTag(label) })),
     swatches,
     h(
       "form",
@@ -216,7 +216,7 @@ export function pencilSheet(id: EntityId, changed: (now: EntityId | undefined) =
           });
         },
       },
-      h("label", {}, "Name", name),
+      h("label", {}, t("Name"), name),
       rename,
     ),
     h(
@@ -226,13 +226,13 @@ export function pencilSheet(id: EntityId, changed: (now: EntityId | undefined) =
         type: "button",
         onclick: () =>
           saving(async () => {
-            if (!confirm(`Delete the sticker "${label.name}"?${words ? ` It comes off its ${plural(words, "word")}; the words stay.` : ""}`)) return;
+            if (!confirm(words ? tn(words, "Delete the sticker \"{sticker}\"? It comes off its {n} words; the words stay.", { sticker: label.name }) : t("Delete the sticker \"{sticker}\"?", { sticker: label.name }))) return;
             await store.deleteLabel(id);
             close();
             changed(undefined);
           }),
       },
-      "Delete sticker",
+      t("Delete sticker"),
     ),
   );
 }

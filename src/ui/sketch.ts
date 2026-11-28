@@ -22,6 +22,7 @@
 // and strikes' strokes change; the glued picture moves by transform only.
 import type { SceneText } from "../pictures";
 import { dot, letGo, PENCIL, takeUp } from "./ink";
+import { t } from "../i18n/i18n";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Narrower than this, the place shows dots, not words. */
@@ -182,7 +183,7 @@ export class SketchNote {
     this.el = document.createElement("div");
     this.el.className = "sketch";
     this.el.setAttribute("role", "status");
-    this.el.setAttribute("aria-label", "drawing the picture");
+    this.el.setAttribute("aria-label", t("drawing the picture"));
     this.el.append(this.note, this.strikes, this.svg);
   }
 

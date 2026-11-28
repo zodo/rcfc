@@ -5,6 +5,7 @@ import { app } from "./app";
 import type { Note } from "./domain/collection";
 import type { EntityId } from "./domain/ids";
 import { KNOWN_HORIZON_MS, wordStatus, type WordStatus } from "./domain/scheduler";
+import { t } from "./i18n/i18n";
 
 /** P(recall) a week ahead per studied card. */
 export const weekAhead = new Map<EntityId, number>();
@@ -14,6 +15,9 @@ export function statusOf(n: Note): WordStatus | undefined {
   const { col } = app.store;
   return wordStatus((col.cardsByNote.get(n.id) ?? []).map((id) => col.cards.get(id)!), weekAhead);
 }
+
+/** A status as the list writes it, in the app's language. */
+export const statusWord = (s: WordStatus): string => (s === "new" ? t("new") : s === "learning" ? t("learning") : t("known"));
 
 /** As `statusOf`, by id; a word not predicted yet counts as learning (never as known). */
 export function statusById(id: EntityId): WordStatus {

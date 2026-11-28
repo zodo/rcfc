@@ -5,6 +5,7 @@
 // Screen). Firefox desktop cannot install PWAs and gets nothing. Hidden when
 // already running installed, and for a while after the user dismisses it.
 import { h } from "./h";
+import { t } from "../i18n/i18n";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -58,7 +59,7 @@ export function setupInstallPrompt() {
         "div",
         { class: "install-actions" },
         action && h("button", { class: "primary", onclick: action.run }, action.label),
-        h("button", { class: "install-close", "aria-label": "Not now", onclick: () => (snooze(), hide()) }, "✕"),
+        h("button", { class: "install-close", "aria-label": t("Not now"), onclick: () => (snooze(), hide()) }, "✕"),
       ),
     );
     document.body.appendChild(banner);
@@ -67,8 +68,8 @@ export function setupInstallPrompt() {
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); // suppress Chrome's mini-infobar; we show our own
     const evt = e as BeforeInstallPromptEvent;
-    show("Install rcfc as an app.", {
-      label: "Install",
+    show(t("Install rcfc as an app."), {
+      label: t("Install"),
       run: async () => {
         hide();
         await evt.prompt();
@@ -78,5 +79,5 @@ export function setupInstallPrompt() {
   });
   window.addEventListener("appinstalled", hide);
 
-  if (isIos()) show("Tap Share, then “Add to Home Screen”. Safari may delete data of websites you don't open for a while; installed apps keep it.");
+  if (isIos()) show(t("Tap Share, then “Add to Home Screen”. Safari may delete data of websites you don't open for a while; installed apps keep it."));
 }
