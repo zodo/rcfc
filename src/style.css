@@ -16,6 +16,14 @@
   --slot: #ffffff;
   --ink: #26302a;
   --muted: #6d756e;
+  /* fainter pencil and lines on card stock */
+  --faint: #8f978f;
+  --line: #a3aca6;
+  /* pencil on the cream side and its faint lines */
+  --cream-faint: #8a8270;
+  --cream-pencil: #b3a888;
+  /* writing on sticker paper */
+  --on-sticker: #26302a;
   --again: #cf6a4c;
   --good: #4f7f5a;
   --easy: #4c7397;
@@ -50,22 +58,36 @@
   font-family: var(--font);
   -webkit-text-size-adjust: 100%;
 }
-/* Dark: a charcoal table under dimmer light; the cards are still paper. */
+/* Dark: black card stock on a dark sage table, light ink. The white side is
+   near-black paper, the cream side a dark warm brown; stickers and coloured
+   buttons stay paper. Pictures are glued on as their pieces (src/domain/paper.ts liftPieces). */
 @media (prefers-color-scheme: dark) {
   :root {
-    --table: #2f3431;
-    --on-table: #eef0ea;
-    --on-table-muted: #a9b0aa;
+    --table: #0d1410;
+    --on-table: #e7ece4;
+    --on-table-muted: #98a597;
     --shadow: 0 0 0;
-    --card: #dcd8cf;
-    --card-known: #d7cdb4;
-    --slot: #e8e5dd;
-    --muted: #636961;
-    --highlight: rgb(240 200 50 / 0.5);
-    --rule: #aebdcc;
-    --pencil: #3e4954;
-    --printed: rgb(238 240 234 / 0.32);
-    --edge-known: #cdb98a;
+    --card: #212a24;
+    --card-known: #2d2a20;
+    --slot: #19201b;
+    --ink: #e7ece4;
+    --muted: #98a597;
+    --faint: #75806f;
+    --line: #56604f;
+    --again: #d4775a;
+    --good: #5f9469;
+    --easy: #7a9fc4;
+    --new: #c99a3e;
+    --danger-ink: #e48a70;
+    --highlight: rgb(240 200 50 / 0.22);
+    --rule: #33423a;
+    --margin-rule: #7a4a42;
+    --pencil: #a9bba8;
+    --printed: rgb(231 236 228 / 0.22);
+    --edge-known: #4b4330;
+    --cream-faint: #857c62;
+    --cream-pencil: #9e936f;
+    --on-sticker: #1b221d;
     --st-yellow: #c9b264;
     --st-yellow-on: #b98b1a;
     --st-pink: #c4929a;
@@ -440,7 +462,7 @@ button.link {
   align-items: center;
   max-width: 100%;
   padding: 2px 10px 4px;
-  color: var(--ink);
+  color: var(--on-sticker);
   filter: drop-shadow(0 1px 0.5px rgb(var(--shadow) / 0.3));
   transform: rotate(-2deg);
 }
@@ -496,6 +518,7 @@ button.link {
   padding: 0;
   --c: var(--sticker);
   --tex: var(--fibre, none);
+  color: var(--on-sticker);
 }
 .chip.sticker > button,
 button.chip.sticker {
@@ -669,6 +692,7 @@ header.top.sub .back svg {
 }
 .nav.select-actions .sticker-btn {
   --c: var(--sticker);
+  color: var(--on-sticker);
   --tex: var(--fibre, none);
   --cut: var(--cut-4);
 }
@@ -1022,7 +1046,7 @@ header.top.sub .back svg {
   width: 22px;
   height: 22px;
   border-radius: 4px;
-  border: 1.5px solid #a3aca6;
+  border: 1.5px solid var(--line);
 }
 .box.all,
 .box.some {
@@ -1164,7 +1188,7 @@ header.top.sub .back svg {
   padding: 0;
   display: grid;
   place-items: center;
-  color: #6a736a;
+  color: var(--muted);
   filter: drop-shadow(0 1px 0.5px rgb(var(--shadow) / 0.35)) drop-shadow(0 2px 3px rgb(var(--shadow) / 0.2));
   transform: rotate(-4deg);
   transition: transform 0.12s ease-in;
@@ -1534,7 +1558,7 @@ header.top.sub .back svg {
 .note {
   position: absolute;
   font-size: 13.5px;
-  color: #8f978f;
+  color: var(--faint);
   opacity: 0;
   transition: opacity 0.5s;
   pointer-events: none;
@@ -1566,7 +1590,7 @@ header.top.sub .back svg {
   margin-top: 10px;
   max-width: 90%;
   font-size: 15px;
-  color: #6d756e;
+  color: var(--muted);
   text-align: center;
   transform: rotate(-1deg);
 }
@@ -1653,7 +1677,7 @@ header.top.sub .back svg {
   z-index: 6;
   text-align: center;
   font-size: 15px;
-  color: #6d756e;
+  color: var(--muted);
   transform: rotate(-1.5deg);
   opacity: 0;
   transition: opacity 0.4s;
@@ -1728,7 +1752,7 @@ header.top.sub .back svg {
   place-items: center;
   --c: var(--card-known);
   --cut: var(--cut-1);
-  color: #6d756e;
+  color: var(--muted);
 }
 .pockets-tab svg {
   width: 20px;
@@ -1819,7 +1843,7 @@ header.top.sub .back svg {
   transform: translateY(-8px) rotate(1deg);
 }
 .controls.pocketing:not(.open) .pocket:not(.hot) {
-  color: #8f978f;
+  color: var(--faint);
 }
 .pocket-icon {
   line-height: 0;
@@ -1971,7 +1995,7 @@ header.top.sub .back svg {
   height: 22px;
   margin-top: -11px;
   border-radius: 50%;
-  border: 1.5px solid #a3aca6;
+  border: 1.5px solid var(--line);
   opacity: 0;
   transform: scale(0.6);
   transition:
@@ -1993,7 +2017,7 @@ header.top.sub .back svg {
   height: 20px;
   margin-top: -10px;
   border-radius: 50%;
-  outline: 1.5px dotted #a3aca6;
+  outline: 1.5px dotted var(--line);
   outline-offset: -1.5px;
   opacity: 0;
   transform: scale(0.6);
@@ -2030,7 +2054,7 @@ header.top.sub .back svg {
   right: 86px;
   top: 50px;
   font-size: 16px;
-  color: #6a736a;
+  color: var(--muted);
   transform: rotate(-5deg);
 }
 .pencil-arrow {
@@ -2040,7 +2064,7 @@ header.top.sub .back svg {
   width: 78px;
   height: 72px;
   overflow: visible;
-  color: #6a736a;
+  color: var(--muted);
 }
 .list.selecting .word > .check {
   opacity: 1;
@@ -2301,15 +2325,15 @@ header.top.sub .back svg {
   align-items: center;
   gap: 6px;
   margin-top: 12px;
-  color: #8f978f;
+  color: var(--faint);
 }
 .ed-memo-line input.ed-memo {
   font-size: 15px;
-  color: #5d655e;
+  color: var(--muted);
   border-bottom-color: rgb(var(--shadow) / 0.12);
 }
 .ed-memo::placeholder {
-  color: #9ca39c;
+  color: var(--faint);
 }
 /* pencil notes with an arrow pointing up at their place */
 .arrow-note {
@@ -2317,7 +2341,7 @@ header.top.sub .back svg {
   align-items: flex-start;
   gap: 2px;
   padding-left: 28px;
-  color: #6d756e;
+  color: var(--muted);
   font-size: 15.5px;
 }
 .arrow-note .arrow svg {
@@ -2369,7 +2393,7 @@ header.top.sub .back svg {
 .ed-dup {
   margin: 4px 0 0;
   font-size: 14.5px;
-  color: #6d756e;
+  color: var(--muted);
 }
 .ed-dup:empty {
   display: none;
@@ -2385,7 +2409,7 @@ header.top.sub .back svg {
   margin: 0 0 0 auto;
   padding-top: 11px;
   font-size: 14.5px;
-  color: #6d756e;
+  color: var(--muted);
   text-align: right;
 }
 .ed-fill:empty {
@@ -2460,7 +2484,7 @@ header.top.sub .back svg {
 }
 .ink-doodle path {
   fill: none;
-  stroke: #7d857e;
+  stroke: var(--faint);
   stroke-width: 1.4;
   stroke-linecap: round;
   opacity: 0.75;
@@ -2532,12 +2556,12 @@ header.top.sub .back svg {
   gap: 8px;
   padding: 0 24px;
   text-align: center;
-  color: #8a8270;
+  color: var(--cream-faint);
   font-size: 14.5px;
 }
 .ed-mirror {
   font-size: 30px;
-  color: #b3a888;
+  color: var(--cream-pencil);
   transform: rotate(-2deg);
   overflow-wrap: anywhere;
 }
@@ -2577,7 +2601,7 @@ header.top.sub .back svg {
   position: absolute;
   inset: 12px 14px;
   overflow: hidden;
-  color: #6d756e;
+  color: var(--muted);
   font-size: 15px;
   line-height: 1.5;
   text-align: left;
@@ -2646,7 +2670,7 @@ header.top.sub .back svg {
 .ed-caption {
   padding: 6px 4px;
   font-size: 14.5px;
-  color: #6d756e;
+  color: var(--muted);
   text-decoration: underline dotted 1.5px;
   text-underline-offset: 4px;
 }
@@ -2673,7 +2697,7 @@ header.top.sub .back svg {
   z-index: 3;
   padding: 10px;
   line-height: 0;
-  color: #8f978f;
+  color: var(--faint);
   background: none;
 }
 .ed-pic-edit svg {
@@ -3098,7 +3122,7 @@ html.sum-zoom body {
 }
 .ya-part:last-child {
   padding-top: 12px;
-  border-top: 1.5px dashed rgb(0 0 0 / 0.14);
+  border-top: 1.5px dashed rgb(var(--shadow) / 0.14);
 }
 .ya-addr {
   display: flex;

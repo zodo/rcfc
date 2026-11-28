@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { flattenPaper } from "../src/domain/paper";
+import { flattenPaper, liftPieces } from "../src/domain/paper";
 
 const W = 192;
 const H = 128;
@@ -61,5 +61,35 @@ describe("flattenPaper", () => {
   it("leaves dark or coloured backgrounds alone", () => {
     expect(flattenPaper(photo(() => [60, 70, 80]), W, H)).toBe(false);
     expect(flattenPaper(photo(() => [240, 180, 120]), W, H)).toBe(false);
+  });
+});
+
+describe("liftPieces", () => {
+  /** White paper with a soft shadow on the left, a coloured piece, and a white piece ringed by a grey outline. */
+  function flat(): Uint8ClampedArray {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        let c = [255, 255, 255];
+        if (x >= 20 && x < 40 && y > 30 && y < 100) c = [200, 200, 200]; // drawn shadow
+        if (x > 50 && x < 90 && y > 35 && y < 95) c = [210, 100, 70]; // coloured piece
+        if (x > 110 && x < 160 && y > 35 && y < 95) c = x < 113 || x > 156 || y < 38 || y > 91 ? [90, 90, 90] : [252, 252, 252]; // white piece, outlined
+        px.set([...c, 255], (y * W + x) * 4);
+      }
+    return px;
+  }
+  const rgba = (px: Uint8ClampedArray, x: number, y: number) => Array.from(px.slice((y * W + x) * 4, (y * W + x) * 4 + 4));
+
+  it("makes white paper transparent, shadows black at their darkness, pieces opaque under the lamp", () => {
+    const px = flat();
+    liftPieces(px, W, H, 0.9);
+    expect(rgba(px, 5, 5)[3]).toBe(0); // paper
+    const s = rgba(px, 30, 64);
+    expect(s.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(Math.abs(s[3] - 55)).toBeLessThanOrEqual(1); // 1 - 200/255
+    expect(rgba(px, 70, 64)).toEqual([189, 90, 63, 255]); // 0.9 × the piece
+    const w = rgba(px, 135, 64); // the white piece stays white paper
+    expect(w[3]).toBe(255);
+    expect(Math.min(...w.slice(0, 3))).toBeGreaterThan(220);
   });
 });

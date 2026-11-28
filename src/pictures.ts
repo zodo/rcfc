@@ -13,7 +13,7 @@
 import type { DraftPicture } from "./domain/cards";
 import type { AssetAttached } from "./domain/events";
 import type { EntityId } from "./domain/ids";
-import { flattenPaper } from "./domain/paper";
+import { flattenPaper, liftPieces } from "./domain/paper";
 import { takeLines, type PictureLine } from "./domain/pictures";
 import type { PicBlob, PicJob, Store } from "./store";
 import { helpersOn, ONLINE_EVENT } from "./online";
@@ -35,6 +35,8 @@ export interface PictureView {
   url: string;
   /** White paper background: blend into the card instead of framing it. */
   flat: boolean;
+  /** Dark mode: the background is already transparent (pieces glued onto black card stock). */
+  lifted?: boolean;
 }
 
 /** What a picture shows, known before the picture comes: the meaning, then the scene as it is written. */
@@ -445,9 +447,10 @@ export class Pictures {
     return this.prefetching;
   }
 
-  /** A stored picture as an object URL, downloading it first if needed; undefined if unavailable. */
-  async view(key: string): Promise<PictureView | undefined> {
-    const cached = this.urls.get(key);
+  /** A stored picture as an object URL, downloading it first if needed; undefined if unavailable. `onPaper`: shown on its own piece of white paper, never lifted. */
+  async view(key: string, onPaper = false): Promise<PictureView | undefined> {
+    const dark = !onPaper && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+    const cached = this.urls.get(dark ? `dark:${key}` : key);
     if (cached) return cached;
     let b = await this.store.getPicBlob(key);
     if (!this.current(b)) {
@@ -459,9 +462,37 @@ export class Pictures {
       b = await this.store.getPicBlob(key);
       if (!b) return undefined;
     }
+    if (dark && b.flat) {
+      const lifted = await browserLift(b.data, b.type);
+      if (lifted) {
+        const view = { url: URL.createObjectURL(lifted), flat: true, lifted: true };
+        this.urls.set(`dark:${key}`, view);
+        return view;
+      }
+    }
     const view = { url: URL.createObjectURL(new Blob([b.data], { type: b.type })), flat: !!b.flat };
     this.urls.set(key, view);
     return view;
+  }
+}
+
+/** Dark mode: a flattened picture with its background made transparent (liftPieces), as a PNG; null if it can't be made. Kept in memory only. */
+async function browserLift(data: ArrayBuffer, type: string): Promise<Blob | null> {
+  if (typeof createImageBitmap === "undefined" || typeof document === "undefined") return null;
+  try {
+    const bmp = await createImageBitmap(new Blob([data], { type }));
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    liftPieces(img.data, c.width, c.height);
+    ctx.putImageData(img, 0, 0);
+    return await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+  } catch {
+    return null;
   }
 }
 

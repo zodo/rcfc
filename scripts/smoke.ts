@@ -8,6 +8,7 @@
 //   RCFC_HEADFUL=1 bun run smoke         watch it in a window
 //   RCFC_SHOTS=1 bun run smoke           also save screenshots of key screens to .wrangler/smoke/
 //   RCFC_TRACE=1 bun run smoke           log every click
+//   RCFC_DARK=1 bun run smoke            in dark mode (with RCFC_SHOTS, to look at it)
 //
 // Browser: $RCFC_CHROMIUM, else Chromium.app, else Google Chrome. Uses the
 // dev-only ?reset / ?seed hooks (src/dev/hooks.ts), so it cannot run against
@@ -75,7 +76,7 @@ export class Browser {
     const profile = mkdtempSync(join(tmpdir(), "rcfc-smoke-"));
     cleanups.push(() => rmSync(profile, { recursive: true, force: true }));
     const proc = Bun.spawn(
-      [exe, ...(process.env.RCFC_HEADFUL ? [] : ["--headless=new"]), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--window-size=430,932", "about:blank"],
+      [exe, ...(process.env.RCFC_HEADFUL ? [] : ["--headless=new"]), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--mute-audio", ...(process.env.RCFC_DARK ? ["--force-dark-mode"] : []), "--window-size=430,932", "about:blank"],
       { stdout: "ignore", stderr: "pipe" },
     );
     children.push(proc);

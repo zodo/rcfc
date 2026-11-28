@@ -377,3 +377,76 @@ export function flattenPaper(px: Uint8ClampedArray, w: number, h: number): boole
     }
   return true;
 }
+
+// Dark mode: the picture's pieces glued onto black card stock.
+//
+// On a light card the flattened picture is multiplied in, so its white paper
+// disappears. On black card stock a multiply would turn the pieces black too,
+// so only the background is multiplied: it becomes black with alpha 1 - v (v =
+// the drawn shadow's brightness), which over the card is exactly card × v, and
+// every piece, white ones included (a bus, a clock face), stays opaque in its
+// own colour, dimmed by LAMP so it doesn't glare. The background is the light,
+// unsaturated paper connected to the border (after flattenPaper it is pure
+// white or a soft shadow), its edge softened by a pixel so the cut isn't jagged.
+
+/** Background after flattening: light and unsaturated (JPEG noise included), connected to the border. */
+const LIFT_MIN = 150;
+const LIFT_SAT = 16;
+/** Pieces under a dim lamp. */
+export const LAMP = 0.86;
+
+/** Pure: RGBA pixels of a flattened picture, rewritten in place with a transparent background. */
+export function liftPieces(px: Uint8ClampedArray, w: number, h: number, lamp = LAMP): void {
+  const n = w * h;
+  const bg = new Uint8Array(n);
+  const ok = (i: number) => {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    const mn = Math.min(r, g, b);
+    return mn >= LIFT_MIN && Math.max(r, g, b) - mn <= LIFT_SAT;
+  };
+  const stack: number[] = [];
+  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (bg[i] || !ok(i)) continue;
+    bg[i] = 1;
+    const x = i % w;
+    if (x > 0) stack.push(i - 1);
+    if (x < w - 1) stack.push(i + 1);
+    if (i >= w) stack.push(i - w);
+    if (i < n - w) stack.push(i + w);
+  }
+  // soften the cut: two 3×3 box passes
+  let k: Float32Array = Float32Array.from(bg);
+  for (let pass = 0; pass < 2; pass++) {
+    const o = new Float32Array(n);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let s = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= w) continue;
+            s += k[yy * w + xx];
+            c++;
+          }
+        }
+        o[y * w + x] = s / c;
+      }
+    k = o;
+  }
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    const r = px[p], g = px[p + 1], b = px[p + 2];
+    const shade = k[i] * (1 - Math.min(r, g, b) / 255); // black, as dark as the shadow
+    const piece = 1 - k[i];
+    const a = shade + piece;
+    const f = a > 0 ? (piece * lamp) / a : 0;
+    px[p] = r * f;
+    px[p + 1] = g * f;
+    px[p + 2] = b * f;
+    px[p + 3] = Math.round(a * 255);
+  }
+}

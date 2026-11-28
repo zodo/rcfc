@@ -66,7 +66,7 @@ ${cards.join("\n")}
     </div>
     <style>
       #launch { position: fixed; inset: 0; z-index: 20; pointer-events: none; background: url(/launch/fibre.png) 0 0 / 256px, url(/launch/mottle.png) 0 0 / 1024px, #a9bfa3; }
-      @media (prefers-color-scheme: dark) { #launch { background-color: #2f3431; } }
+      @media (prefers-color-scheme: dark) { #launch { background-color: #0d1410; } }
       .launch-pile { position: absolute; left: calc(var(--cx) - ${w / 2} * var(--u)); top: calc(var(--cy) - ${h / 2} * var(--u)); width: calc(${w} * var(--u)); height: calc(${h} * var(--u)); }
       .launch-card { position: absolute; left: calc(${-p} * var(--u)); top: calc(${-p} * var(--u)); width: calc(${w + 2 * p} * var(--u)); height: calc(${h + 2 * p} * var(--u)); }
       .launch-shuffling .launch-card { transition: translate 0.42s cubic-bezier(0.3, 0.7, 0.3, 1), rotate 0.42s cubic-bezier(0.3, 0.7, 0.3, 1); }
