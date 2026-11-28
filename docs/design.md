@@ -139,6 +139,18 @@ The service worker does not need Background Sync; the loop above is enough at th
 
 RWKV state depends on review order. Pulled reviews that sort after everything processed are fed to the model incrementally. A pulled review older than the newest one processed, or a changed rollover hour of a preset already used, marks the state stale; the app reloads at the next safe moment (the table) and replays the whole log. There is one checkpoint, not a history of them, so there is no partial rewind; at about 770 reviews a second on the phone this stays fast enough for months.
 
+
+## How much goes online
+
+Settings → Your data starts with a slider, **Online**, with three stops, set per phone (Store meta `online`, `src/online.ts`; not localStorage, so clearing site settings can't quietly turn sync back on). New installs start at Sync & backup, as the app always worked.
+
+- **Off**: nothing leaves the phone. No fill while typing (`askNow` asks nothing), no pictures drawn (the editor's place says "pictures are off in Settings"; queued jobs wait), no notes made (the Notes page: "Notes are made online"), the browser voice. Downloaded pictures, notes and voices stay usable. App updates still come (the app's own files).
+- **Pictures & voices** (named so it isn't mixed up with Your AI): pictures, fills, notes and voices are asked for, from the word they're for; the log is not synced.
+- **Sync & backup**: all of it, and the log is synced (the server copy is the backup; pairing, the connector).
+
+Below Sync & backup: Settings has no status, QR, link or code; the backup file is out in the open with a pencil line (when the last file was made), and Words shows a slip with Download after 30 days without one (counted from `unsynced_since`, `src/backup.ts`). The dot on Settings never shows (nothing is synced). Your AI says the connector needs Sync & backup. A pairing link asks as always and joining turns Sync & backup on.
+
+Moving it: down from Sync & backup asks what happens to the server copy. **Keep it there** (first): it stops being updated; other phones on the code keep syncing. **Delete it**: `POST /api/sync/delete` deletes the account's events and closes its code (D1 `closed_codes`); push, pull and the connector answer 410 from then on, so a phone still on the code is told (`Sync.onClosed`: it moves to Pictures & voices, keeps its words, gets a fresh code, and Settings says the copy was deleted on another phone) instead of filling the account up again. The deleting phone also gets a fresh code. Up to Sync & backup copies everything (a fresh code: all of it, as a join does); Off ↔ Pictures & voices switches at once.
 ## RWKV in Wasm
 
 Built. `rwkv/engine/` is a clean reimplementation of the V1 Oracle CPU path of [rwkv-srs v0.1.1](https://github.com/zaguk/rwkv-srs) (RWKV-P only), not a port of the crate: the only dependency is `serde_json` (plus `wasm-bindgen` on wasm32), no candle, PyO3, rayon or intrinsics. It is checked number by number against goldens produced by upstream (`rwkv/golden/`; `cargo test --release`). Scalar and single-threaded; `simd128` was not needed. Weights: one V1 model, about 11 MB (`rwkv/models/`, see `PROVENANCE.md`).

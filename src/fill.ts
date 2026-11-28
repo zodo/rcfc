@@ -5,8 +5,9 @@
 // the pencil can write the translation before the rest of the answer comes.
 import { askKey, type Fill, type FillLine, type FillOption, type FillRequest } from "./domain/fill";
 import { takeLines } from "./domain/pictures";
+import { helpersOn } from "./online";
 
-export type FillResult = { ok: true; fill: Fill } | { ok: false; reason: "offline" | "limit" | "failed" };
+export type FillResult = { ok: true; fill: Fill } | { ok: false; reason: "off" | "offline" | "limit" | "failed" };
 
 export class Filler {
   /** How requests reach the API; tests route them to the Worker handler. */
@@ -21,6 +22,7 @@ export class Filler {
     const key = askKey(r);
     const kept = this.known.get(key);
     if (kept) return { ok: true, fill: kept };
+    if (!helpersOn()) return { ok: false, reason: "off" };
     if (this.pausedUntil > this.now()) return { ok: false, reason: "limit" };
     if (typeof navigator !== "undefined" && navigator.onLine === false) return { ok: false, reason: "offline" };
     let res: Response;

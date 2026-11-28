@@ -26,6 +26,7 @@ import { deckFor, languagePicker, languages, notStudied, pickLanguage, lastLangu
 import { yourAiOnWords } from "./yourai";
 import { stickersSheet, stickerTag, type StickerTarget } from "./stickers";
 import { langIn, t, tx } from "../i18n/i18n";
+import { helpersOn } from "../online";
 
 /** How long typing must pause before the card is filled in and its picture drawn. */
 export const PAUSE_MS = 1500;
@@ -94,7 +95,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     sketch = undefined;
   };
   /** Why the words drawn for have no picture; `none`: no picture can show them (of, however), so the card gets none. */
-  let problem: "offline" | "limit" | "failed" | "none" | undefined;
+  let problem: "off" | "offline" | "limit" | "failed" | "none" | undefined;
   let removed = !!note?.noPicture;
   let detailsOpen = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -245,7 +246,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const draw = (force: boolean, via = sketcher, always = false) => {
     clearTimeout(timer);
     const f = clean(front.value), b = clean(back.value);
-    if (!f || !b || removed) return renderPic();
+    if (!f || !b || removed || !helpersOn()) return renderPic();
     const k = picKey(f, b, details);
     if (!force && k === drawnFor) return; // nothing new: leave the picture space as it is, a tap on it may be under way
     drawnFor = k;
@@ -321,6 +322,9 @@ function open(note?: Note, over?: { leave: () => void }): void {
     let body: (Node | string | null)[];
     if (removed) {
       body = [box(h("span", {}, t("no picture"))), h("button", { type: "button", class: "ed-caption", onclick: () => ((removed = false), draw(true, sketcher, true)) }, t("draw one"))];
+    } else if (!helpersOn() && !drawn && !pending) {
+      // Settings → Online is Off: nothing is drawn, and the place says so.
+      body = [box(mirror(), h("span", { class: "ed-pic-says" }, t("pictures are off in Settings"))), room()];
     } else if (pending && sketch) {
       body = [sketch.el, room()];
     } else if (drawn) {
@@ -413,7 +417,8 @@ function open(note?: Note, over?: { leave: () => void }): void {
         if (--left === 0) then?.();
       });
   };
-  const askNow = () => fillAsk(textNow(), auto, { from: from!, to });
+  // Off in Settings → Online: nothing is filled in, so the pencil never waits for a fill.
+  const askNow = () => (helpersOn() ? fillAsk(textNow(), auto, { from: from!, to }) : undefined);
   const wordFill = h("p", { class: "ed-fill", role: "status" });
   const transFill = h("p", { class: "ed-fill", role: "status" });
 

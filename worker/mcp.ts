@@ -9,7 +9,7 @@ import * as z from "zod";
 import { Collection, EventFactory } from "../src/domain/collection";
 import type { AppEvent } from "../src/domain/events";
 import { monotonicClock, Wordbook, WordbookError } from "../src/domain/wordbook";
-import { appendEvents, loadEvents, type SqlDb, type WireEvent } from "./sync";
+import { appendEvents, isClosed, loadEvents, type SqlDb, type WireEvent } from "./sync";
 
 /** device_id of the events the connector writes. */
 export const MCP_DEVICE = "claude";
@@ -45,6 +45,7 @@ type Run = (w: Wordbook) => unknown;
 
 /** One tool call: fold the user's log, run, store what it made. */
 async function call(db: SqlDb, code: string, run: Run): Promise<CallToolResult> {
+  if (await isClosed(db, code)) return { isError: true, content: [{ type: "text", text: "This account's words were deleted from the server (rcfc Settings → Online). Nothing can be read or changed here any more." }] };
   const col = new Collection();
   for (const e of await loadEvents(db, code)) col.apply(e as AppEvent);
   const w = new Wordbook(col, new EventFactory(MCP_DEVICE, monotonicClock()));

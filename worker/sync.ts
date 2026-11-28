@@ -106,12 +106,29 @@ async function pull(url: URL, db: SqlDb, code: string): Promise<Response> {
   });
 }
 
-/** Handles /api/sync/push and /api/sync/pull; null for any other path. */
+/** The account's server copy was deleted (Settings → Online → Delete them). */
+export async function isClosed(db: SqlDb, code: string): Promise<boolean> {
+  const { results } = await db.prepare("SELECT 1 AS x FROM closed_codes WHERE user_code = ?").bind(code).all();
+  return results.length > 0;
+}
+
+/** Deletes every event of the account and closes its code for good. */
+async function close(db: SqlDb, code: string): Promise<Response> {
+  await db.batch([
+    db.prepare("DELETE FROM events WHERE user_code = ?").bind(code),
+    db.prepare("INSERT OR IGNORE INTO closed_codes (user_code, closed_at) VALUES (?, ?)").bind(code, Date.now()),
+  ]);
+  return json({ deleted: true });
+}
+
+/** Handles /api/sync/push, /api/sync/pull and /api/sync/delete; null for any other path. */
 export async function handleSync(request: Request, db: SqlDb): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.pathname !== "/api/sync/push" && url.pathname !== "/api/sync/pull") return null;
+  if (url.pathname !== "/api/sync/push" && url.pathname !== "/api/sync/pull" && url.pathname !== "/api/sync/delete") return null;
   const code = request.headers.get("x-user-code");
   if (!code || !isSyncCode(code)) return json({ error: "missing or invalid X-User-Code" }, 401);
+  if (url.pathname === "/api/sync/delete") return request.method === "POST" ? close(db, code) : json({ error: "method not allowed" }, 405);
+  if (await isClosed(db, code)) return json({ error: "deleted" }, 410);
   if (url.pathname === "/api/sync/push") return request.method === "POST" ? push(request, db, code) : json({ error: "method not allowed" }, 405);
   return request.method === "GET" ? pull(url, db, code) : json({ error: "method not allowed" }, 405);
 }

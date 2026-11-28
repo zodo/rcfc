@@ -16,6 +16,7 @@ import type { EntityId } from "./domain/ids";
 import { flattenPaper } from "./domain/paper";
 import { takeLines, type PictureLine } from "./domain/pictures";
 import type { PicBlob, PicJob, Store } from "./store";
+import { helpersOn, ONLINE_EVENT } from "./online";
 
 export type PicState = "queued" | "drawing" | "waiting" | "failed";
 
@@ -58,7 +59,7 @@ export interface SketchRequest {
 type Drawn = { ok: true; key: string; sense: string; scene: string } | { ok: false; reason: "offline" | "limit" | "failed" | "none" };
 
 /** A drawing for the editor: the picture (stored on the device), or why there is none. `stale`: a newer drawing replaced it. */
-export type SketchResult = { ok: true; picture: DraftPicture } | { ok: false; reason: "offline" | "limit" | "failed" | "none" | "stale"; until?: number };
+export type SketchResult = { ok: true; picture: DraftPicture } | { ok: false; reason: "off" | "offline" | "limit" | "failed" | "none" | "stale"; until?: number };
 
 export interface Sketcher {
   draw(r: SketchRequest): Promise<SketchResult>;
@@ -110,10 +111,11 @@ export class Pictures {
 
   /** Start background work: drawing queued pictures and downloading missing ones. */
   start(): void {
-    window.addEventListener("online", () => {
-      this.kick();
-      void this.prefetch();
-    });
+    for (const ev of ["online", ONLINE_EVENT])
+      window.addEventListener(ev, () => {
+        this.kick();
+        void this.prefetch();
+      });
     this.kick();
     void this.prefetch();
   }
@@ -250,6 +252,7 @@ export class Pictures {
   }
 
   private async sketch(r: SketchRequest): Promise<SketchResult> {
+    if (!helpersOn()) return { ok: false, reason: "off" };
     if (this.pausedUntil > this.now()) return { ok: false, reason: "limit", until: this.pausedUntil };
     if (typeof navigator !== "undefined" && navigator.onLine === false) return { ok: false, reason: "offline" };
     const d = await this.request({ word: r.word, translation: r.translation, example: r.example || undefined, details: r.details?.trim() || undefined, always: r.always || undefined }, r.onText);
@@ -331,6 +334,7 @@ export class Pictures {
   private async runQueue(): Promise<void> {
     clearTimeout(this.timer);
     for (;;) {
+      if (!helpersOn()) return; // kept queued: drawn once they're on again
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (this.pausedUntil > this.now()) return this.retryAt(this.pausedUntil);
       const j = this.nextJob();
@@ -413,6 +417,7 @@ export class Pictures {
 
   private async download(key: string): Promise<void> {
     if (this.haveBlobs?.has(key) || this.current(await this.store.getPicBlob(key))) return;
+    if (!helpersOn()) throw new Error("pictures are off");
     const res = await this.fetch(`/api/media/${key}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const type = res.headers.get("content-type") ?? "image/jpeg";

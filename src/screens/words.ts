@@ -11,12 +11,13 @@ import type { Note } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
 import { labelPile, pileLabel } from "../domain/labels";
 import { refreshStatuses, statusOf, statusWord } from "../statuses";
-import { append, clear, h, ICON_PEN, langName, toast } from "../ui/h";
+import { append, clear, h, ICON_PEN, langName, slip, toast } from "../ui/h";
 import { editSticker, languageForm, languages, openChip, rememberLanguage, setOpenChip, takeEditNext } from "./languages";
 import { newStickerSheet, paint, pencilSheet, stickersSheet, wordsTarget } from "./stickers";
 import { joinNext } from "./sync";
 import { applyProposal, fallbackPickers, openIfAsked, openYourAi, previewRows, proposal, proposalCount, proposalNotes, throwAway, yourAiSlip, type Proposal } from "./yourai";
 import { t, tn, tx } from "../i18n/i18n";
+import { backupDue, downloadBackup } from "../backup";
 
 /** Rows added at a time as the list scrolls into view. */
 const CHUNK = 150;
@@ -302,6 +303,7 @@ export function words(): void {
   const openSticker = labelId === undefined ? undefined : col.liveLabel(labelId);
   if (openSticker) paint(list, openSticker);
   page("words", titleLine(), empty ? null : chips, empty ?? tools, empty ? null : info, list);
+  remindBackup();
   app.root.appendChild(actions);
   if (labelId !== undefined && takeEditNext()) setMode("edit");
   else {
@@ -352,4 +354,14 @@ export { editCard as edit } from "./card";
 
 export function addLanguage(): void {
   subPage("words", t("Add a language"), () => go.words(), languageForm(() => go.add()));
+}
+
+/** Below Sync & backup, once a month without a backup file: a slip with Download (src/backup.ts). */
+function remindBackup(): void {
+  const { store } = app;
+  void backupDue(store).then(async (due) => {
+    if (!due || app.current !== "words") return;
+    await store.setMeta("backup_asked_at", Date.now());
+    slip(t("No backup of your words for 30 days"), t("Download"), () => void downloadBackup(store));
+  });
 }

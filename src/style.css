@@ -3161,3 +3161,100 @@ html.sum-zoom body {
   font-size: 14px;
   line-height: 1.4;
 }
+
+/* Settings → Online (src/screens/settings.ts onlinePart): three stops on a paper strip, a paper knob that snaps */
+.online {
+  display: grid;
+  gap: 8px;
+}
+.online h3 {
+  margin: 0;
+}
+.ol {
+  --at: 2;
+  display: grid;
+  gap: 4px;
+}
+.ol-rail {
+  position: relative;
+  height: 36px;
+  margin: 0 14px;
+  container-type: inline-size;
+  touch-action: none;
+  cursor: pointer;
+}
+.ol-strip {
+  position: absolute;
+  inset: 14px 0 auto;
+  height: 9px;
+  background: var(--edge-known);
+  clip-path: polygon(0 20%, 30% 0, 70% 15%, 100% 0, 100% 85%, 60% 100%, 25% 85%, 0 100%);
+  filter: drop-shadow(0 1px 0.5px rgb(var(--shadow) / 0.3));
+}
+.ol-notch {
+  position: absolute;
+  top: 11px;
+  width: 2px;
+  height: 15px;
+  margin-left: -1px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+.ol-notch:nth-of-type(1) {
+  left: 0;
+}
+.ol-notch:nth-of-type(2) {
+  left: 50%;
+}
+.ol-notch:nth-of-type(3) {
+  left: 100%;
+}
+.ol-knob {
+  position: absolute;
+  top: 3px;
+  left: -15px;
+  width: 30px;
+  height: 30px;
+  background: var(--st-yellow);
+  clip-path: polygon(10% 8%, 55% 0, 92% 10%, 100% 52%, 90% 92%, 48% 100%, 8% 90%, 0 48%);
+  filter: drop-shadow(0 1px 1px rgb(var(--shadow) / 0.4));
+  transform: translateX(calc(var(--at) * 50cqw));
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.ol.held .ol-knob {
+  transition-duration: 0.1s;
+}
+.ol-stops {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.ol-stop {
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ol-stop:nth-child(1) {
+  text-align: left;
+}
+.ol-stop:nth-child(3) {
+  text-align: right;
+}
+.ol-stop.on {
+  color: var(--ink);
+  font-weight: 700;
+}
+.pencil-line {
+  margin: 0;
+  color: var(--pencil);
+  font-size: 14px;
+  transform: rotate(-0.6deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ol-knob {
+    transition: none;
+  }
+}

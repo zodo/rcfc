@@ -473,6 +473,31 @@ async function run(s: Browser, url: string) {
   await s.js(`window.fetch = window.__fetch;`);
   await s.click("button", "Sync now");
   await s.until("dot gone once synced", `!document.querySelector(".nav-item.dot") && document.body.textContent.includes("Synced ")`, 20_000);
+  log("Online: down to Pictures & voices asks about the server copy (kept); Off: the editor fills nothing and draws nothing; up again: synced");
+  await s.until("the slider at Sync & backup", `document.querySelector(".ol-stop.on")?.textContent === "Sync & backup"`);
+  await s.click(".ol-stop", "Pictures & voices");
+  await s.until("asked about the server copy", `document.querySelector(".pile-sheet h2")?.textContent === "Your words on the server"`);
+  await s.click(".pile-sheet button", "Keep it there");
+  await s.until("no sync below Sync & backup", `document.querySelector(".ol-stop.on")?.textContent === "Pictures & voices" && !document.querySelector(".sync-code") && document.querySelector(".pencil-line")?.textContent === "no backup file yet"`);
+  await shot(s, "settings-online-helpers");
+  await s.click(".ol-stop", "Off");
+  await s.until("off at once", `document.querySelector(".ol-stop.on")?.textContent === "Off" && !document.querySelector(".pile-sheet")`);
+  await s.click("nav .nav-item", "Words");
+  await s.click("button[aria-label='Add a word']");
+  await s.type("input[name=front]", "el gato");
+  await s.js(`await new Promise((r) => setTimeout(r, 1800));`); // past the fill's and the picture's pauses
+  if (await s.js<string>(`return document.querySelector("input[name=back]").value;`)) throw new Error("filled in while Off");
+  await s.type("input[name=back]", "cat");
+  await s.js(`document.activeElement.blur();`);
+  await s.until("pictures are off, said", `document.querySelector(".ed-pic-says")?.textContent === "pictures are off in Settings"`);
+  await shot(s, "card-online-off");
+  await s.click("button[aria-label=Back]");
+  await s.until("asked about the card", `document.querySelector(".pile-sheet")`);
+  await s.js(`history.back();`); // thrown away
+  await s.until("Words", `document.querySelector(".list button.word") && !document.querySelector("header.sub")`);
+  await s.click("nav .nav-item", "Settings");
+  await s.click(".ol-stop", "Sync & backup");
+  await s.until("synced again", `document.querySelector(".ol-stop.on")?.textContent === "Sync & backup" && document.querySelector(".sync-code") && document.body.textContent.includes("Synced ")`, 20_000);
   log("a pairing link to another account asks first, over Settings; keeping my words keeps the code");
   const own = await s.js<string>(`return document.querySelector(".sync-code").textContent;`);
   await s.go(`${url}/#k=QQQQRRRRSSSSTTTT`);

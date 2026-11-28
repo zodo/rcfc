@@ -12,12 +12,14 @@ import type { Note } from "./domain/collection";
 import { takeLines } from "./domain/pictures";
 import { summaryRequestOk, summaryText, type Summary, type SummaryLine, type SummaryRequest } from "./domain/summary";
 import type { Store } from "./store";
+import { helpersOn } from "./online";
 
 const LANG_KEY = "rcfc:notes-in:";
 
 export class Summaries {
   fetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
-  online: () => boolean = () => typeof navigator === "undefined" || navigator.onLine !== false;
+  /** May ask the server: online, and Settings → Online lets it. */
+  online: () => boolean = () => helpersOn() && (typeof navigator === "undefined" || navigator.onLine !== false);
   now: () => number = Date.now;
 
   private have = new Set<string>();

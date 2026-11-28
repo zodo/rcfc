@@ -7,6 +7,7 @@ import type { EntityId } from "./domain/ids";
 import { spokenText, voiceFor } from "./domain/tts";
 import type { Store } from "./store";
 import { canSpeak, speak as browserSpeak } from "./ui/speech";
+import { helpersOn } from "./online";
 
 /** How long a tap waits for audio not downloaded yet before the browser voice says it. */
 const FETCH_WAIT_MS = 1500;
@@ -30,7 +31,8 @@ export class Speech {
   fetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
   /** The browser's voice, when no audio can be had. */
   fallback: (text: string, lang: string) => void = browserSpeak;
-  online: () => boolean = () => typeof navigator === "undefined" || navigator.onLine !== false;
+  /** May ask the server: online, and Settings → Online lets it. */
+  online: () => boolean = () => helpersOn() && (typeof navigator === "undefined" || navigator.onLine !== false);
 
   private have = new Set<string>();
   /** Texts the server has no audio for (no voice for the language). */

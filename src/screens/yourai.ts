@@ -27,6 +27,7 @@ import { h, langName, slip, toast } from "../ui/h";
 import { marks } from "../ui/marks";
 import { deckFor, languagePicker, languages, lastLanguage, rememberLanguage, rememberTranslation, setOpenChip, translationFor } from "./languages";
 import { t, tn } from "../i18n/i18n";
+import { syncOn } from "../online";
 
 
 /** The language the user's translations are mostly in: what they speak. */
@@ -190,12 +191,14 @@ export function openYourAi(): void {
       section(t("Add words"), h("p", { class: "muted small" }, t("From another app, a list or a topic.")), h("div", { class: "ya-act" }, copy, copied)),
       section(t("Change your words"), h("p", { class: "muted small" }, t("Translate, fix, sort into stickers, check.")), h("div", { class: "ya-act" }, share, shareNote), save && h("div", { class: "ya-pick" }, save)),
       section(t("Its reply"), paste, h("div", { class: "ya-pick" }, pick), said, input),
-      section(
-        "Claude",
-        h("p", { class: "muted small" }, t("Connect it once and ask without copying. In Claude: Settings → Connectors → Add custom connector, then paste:")),
-        h("div", { class: "ya-addr" }, h("code", {}, address), copyAddress),
-        h("p", { class: "muted small" }, t("If Claude's approval page doesn't find your words, paste the link from Settings → Copy link.")),
-      ),
+      syncOn()
+        ? section(
+            "Claude",
+            h("p", { class: "muted small" }, t("Connect it once and ask without copying. In Claude: Settings → Connectors → Add custom connector, then paste:")),
+            h("div", { class: "ya-addr" }, h("code", {}, address), copyAddress),
+            h("p", { class: "muted small" }, t("If Claude's approval page doesn't find your words, paste the link from Settings → Copy link.")),
+          )
+        : section("Claude", h("p", { class: "muted small" }, t("Claude works on the copy of your words on the server. It needs Sync & backup in Settings → Online."))),
     ),
   );
   // The sheet focuses its first button; on a phone that's just a ring round Copy prompt.

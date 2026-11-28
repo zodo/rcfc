@@ -24,6 +24,8 @@ import { setupInstallPrompt } from "./ui/install";
 import { setupUpdates } from "./ui/update";
 import { t } from "./i18n/i18n";
 import { loadUiLang } from "./i18n/load";
+import { loadOnline, setOnline } from "./online";
+import { newSyncCode } from "./domain/sync";
 
 const screens: Screens = { home, study, words, add, edit, addLanguage, settings };
 
@@ -41,6 +43,7 @@ async function boot() {
       if (document.visibilityState === "hidden") void store.engine.flush();
     });
     if (store.col.reviews.length || store.col.notes.size) void requestPersistence();
+    await loadOnline(store); // before anything asks the server
     app.sync = await Sync.open(store);
     app.pictures = await Pictures.open(store, () => app.sync.code);
     app.filler = new Filler(() => app.sync.code);
@@ -53,6 +56,7 @@ async function boot() {
     };
     app.sync.onReplay = reloadWhenSafe;
     app.sync.onSynced = repairKnown;
+    app.sync.onClosed = () => void closedElsewhere();
     // Navigation through browser history; shows home, or the screen a reload left.
     const nav = router(screens);
     Object.assign(go, nav.go);
@@ -90,6 +94,19 @@ function repairKnown(): void {
     })
     .catch((e) => console.warn("rcfc: repair of known words failed", e))
     .finally(() => (repairing = false));
+}
+
+/**
+ * The server copy was deleted on another phone (410): this phone keeps its
+ * words, stops syncing (Pictures & voices) and gets a fresh code, so turning
+ * Sync & backup on again copies everything to a new account. Settings says why.
+ */
+async function closedElsewhere(): Promise<void> {
+  const { store, sync } = app;
+  await setOnline(store, "helpers");
+  await store.setMeta("server_deleted_at", Date.now());
+  await sync.join(newSyncCode());
+  if (app.current === "settings") go.settings();
 }
 
 setupPaper();

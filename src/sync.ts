@@ -3,6 +3,7 @@
 // to the foreground, every 30 s while visible, and shortly after local writes.
 import type { AppEvent } from "./domain/events";
 import { newSyncCode, PUSH_MAX } from "./domain/sync";
+import { syncOn } from "./online";
 import type { Store } from "./store";
 
 const INTERVAL_MS = 30_000;
@@ -41,6 +42,8 @@ export class Sync {
   /** Pulled events need a full RWKV replay; the app should reload when convenient. */
   onReplay: () => void = () => {};
   onStatus: (s: SyncStatus) => void = () => {};
+  /** The server copy was deleted from another phone (410): this phone stops syncing; the app decides what to show. */
+  onClosed: () => void = () => {};
   /** How requests reach the API; tests route them straight to the Worker handler. */
   fetch: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
 
@@ -129,7 +132,18 @@ export class Sync {
     this.setStatus({ ...s, fails: (this.status.fails ?? 0) + 1, failingSince: this.status.failingSince ?? Date.now() });
   }
 
+  /**
+   * Delete this account's copy on the server, for every phone using its code
+   * (Settings → Online, moving down). This phone then gets a fresh code, so moving
+   * up again later copies everything to a new account. Throws when it can't be reached.
+   */
+  async deleteServerCopy(): Promise<void> {
+    await this.request("delete", { method: "POST", body: "{}" });
+    await this.join(newSyncCode());
+  }
+
   private async once(): Promise<void> {
+    if (!syncOn()) return this.setStatus({ state: "idle", fails: undefined, failingSince: undefined });
     if (navigator.onLine === false) return this.failed({ state: "offline" });
     this.setStatus({ state: "syncing", error: undefined });
     try {
@@ -142,6 +156,10 @@ export class Sync {
       else if (added) this.onPulled();
       this.onSynced();
     } catch (e) {
+      if (e instanceof Closed) {
+        this.setStatus({ state: "idle", fails: undefined, failingSince: undefined });
+        return this.onClosed();
+      }
       const offline = e instanceof TypeError; // fetch network failure
       this.failed({ state: offline ? "offline" : "error", error: offline ? undefined : e instanceof Error ? e.message : String(e) });
     }
@@ -149,6 +167,7 @@ export class Sync {
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const res = await this.fetch(`/api/sync/${path}`, { ...init, headers: { ...init.headers, "x-user-code": this.code, "content-type": "application/json" } });
+    if (res.status === 410) throw new Closed();
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       throw new Error(body?.error ?? `HTTP ${res.status}`);
@@ -182,3 +201,6 @@ export class Sync {
     }
   }
 }
+
+/** The account's server copy was deleted (410). */
+class Closed extends Error {}

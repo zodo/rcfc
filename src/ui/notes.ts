@@ -9,6 +9,7 @@ import { wordSpans } from "../domain/gap";
 import { summarySteps, type Summary } from "../domain/summary";
 import { h, toast } from "./h";
 import { t } from "../i18n/i18n";
+import { helpersOn } from "../online";
 
 /** The page's text width. */
 const pageWidth = () => Math.min(window.innerWidth, 560) - 48;
@@ -186,7 +187,7 @@ export function openNotes(note: Note, paper: "cream" | "white", closed?: () => v
         put(page(note, was.summary, was.lang));
         langBtn.disabled = false;
         langBtn.textContent = ownName(want);
-        toast(t("Can't get them now"));
+        toast(helpersOn() ? t("Can't get them now") : t("Notes are made online: Settings → Online"));
         return;
       }
       if (!streamed)
@@ -217,7 +218,7 @@ export function openNotes(note: Note, paper: "cream" | "white", closed?: () => v
     .then((s) => {
       if (closing) return;
       if (!s) {
-        toast(t("Can't get them now"));
+        toast(helpersOn() ? t("Can't get them now") : t("Notes are made online: Settings → Online"));
         leave();
         return;
       }

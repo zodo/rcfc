@@ -3,6 +3,7 @@ import { renderSVG } from "uqr";
 import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
 import { cantReach, type SyncStatus } from "../sync";
+import { setOnline, syncOn } from "../online";
 import { h, toast } from "../ui/h";
 import { t, tn, uiLang } from "../i18n/i18n";
 
@@ -35,6 +36,7 @@ export function askToJoin(code: string): void {
     t("Join this account?"),
     theirs,
     h("p", {}, mine ? tn(mine, "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.") : t("Its words come to this device, and this device stays in step with it from now on.")),
+    syncOn() ? null : h("p", {}, t("This turns on Sync & backup (Settings → Online).")),
     h("p", { class: "muted small" }, t("Only join an account that's yours. Whoever has its sync code sees and changes all its words.")),
     h(
       "button",
@@ -44,6 +46,8 @@ export function askToJoin(code: string): void {
         onclick: async () => {
           close();
           root.replaceChildren(h("p", { class: "muted center" }, t("Getting the words…")));
+          await store.setMeta("server_deleted_at", undefined);
+          await setOnline(store, "sync");
           await sync.join(code);
           location.reload();
         },

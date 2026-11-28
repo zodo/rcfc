@@ -17,6 +17,7 @@ const locale: Locale = {
     },
     "Restored {n} events, reloading…": { one: "Restored {n} event, reloading…", other: "Restored {n} events, reloading…" },
     "{n} words marked as known": { one: "{n} word marked as known", other: "{n} words marked as known" },
+    "Your {n} words are copied to the server": { one: "Your {n} word is copied to the server", other: "Your {n} words are copied to the server" },
     "{n} words to review soon": { one: "{n} word to review soon", other: "{n} words to review soon" },
     "{n} words to learn next": { one: "{n} word to learn next", other: "{n} words to learn next" },
     "Delete {n} words? Their review history is kept for the model.": {
