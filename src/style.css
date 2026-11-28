@@ -130,6 +130,12 @@ strong {
 .center {
   text-align: center;
 }
+.about {
+  line-height: 2;
+}
+.about a {
+  color: inherit;
+}
 .hidden {
   display: none !important;
 }

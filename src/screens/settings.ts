@@ -54,6 +54,14 @@ export function settings(): void {
         h("div", { class: "row2" }, h("button", { class: "secondary", onclick: download }, "Download"), h("label", { class: "secondary file-btn" }, "Restore", h("input", { type: "file", accept: ".json,application/json", onchange: restore }))),
       ),
     ),
-    h("p", { class: "muted small center" }, `rcfc · ${__BUILD__}`),
+    h(
+      "p",
+      { class: "muted small center about" },
+      `rcfc · ${__BUILD__}`,
+      h("br"),
+      h("a", { href: "https://github.com/zodo/rcfc", target: "_blank", rel: "noopener" }, "GitHub"),
+      " · ",
+      h("a", { href: "https://t.me/zzodoo", target: "_blank", rel: "noopener" }, "Feedback in Telegram"),
+    ),
   );
 }
