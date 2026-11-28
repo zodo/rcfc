@@ -334,6 +334,8 @@ async function run(s: Browser, url: string) {
   await s.until("notes on the card", `document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden) .fine:not(.empty)")`, 20_000);
   await s.click(".flashcard:not(.leaving) .answer .fine");
   await s.until("the page, every line there", `document.querySelector(".sum-view .sum-page")?.textContent.includes("Dev placeholder") && !document.querySelector(".sum-view .sum-page *")?.getAnimations().length`);
+  await s.until("examples on the page, the word in bold", `document.querySelector(".sum-view .sum-ex b")`);
+  await shot(s, "notes");
   await s.click(".sum-back");
   await s.until("card down again", `!document.querySelector(".sum-view, .sum-stand") && document.querySelector("button.rate")`);
   await s.click("button.rate", "Got it");

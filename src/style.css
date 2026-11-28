@@ -2921,6 +2921,16 @@ html.sum-zoom body {
 .sum-label {
   color: var(--muted);
 }
+.sum-ex b {
+  font-weight: 700;
+}
+.sum-gloss {
+  display: block;
+  color: var(--muted);
+}
+.sum-page p.sum-ex {
+  margin-bottom: 10px;
+}
 /* switching the notes' language: the old lines wait faint, the new ones ink in over them from the top */
 .sum-page .sum-old {
   opacity: 0.32;

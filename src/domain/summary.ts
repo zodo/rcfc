@@ -1,7 +1,7 @@
 // A word's notes: what a good learner's dictionary says about it (forms,
-// how it's used, what not to mix it up with), written by an LLM for the
-// card's answer side, where they are tiny print to zoom into
-// (src/ui/fineprint.ts). No example sentences: the card has one. Pure, so the
+// how it's used, what not to mix it up with) and a few short sentences using
+// it in everyday situations, written by an LLM for the card's answer side,
+// where they are tiny print to zoom into (src/ui/fineprint.ts). Pure, so the
 // Worker (worker/summary.ts), the client and tests share it.
 import { clean, languageName, MAX_FILL_TEXT } from "./fill";
 
@@ -14,14 +14,16 @@ import { clean, languageName, MAX_FILL_TEXT } from "./fill";
  */
 export const SUMMARY_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
 /** Bump when the prompt or the reply's shape changes: kept replies (server and devices) are keyed by it. */
-export const SUMMARY_VERSION = 1;
-/** Estimated neurons per summary (~700 tokens in, ~650 out on DeepSeek V4.1 Flash), rounded up. Kept ones cost nothing. */
-export const NEURONS_PER_SUMMARY = 100;
+export const SUMMARY_VERSION = 2;
+/** Estimated neurons per summary (~800 tokens in, ~900 out on DeepSeek V4.1 Flash), rounded up. Kept ones cost nothing. */
+export const NEURONS_PER_SUMMARY = 130;
 
 const MAX_FORMS = 8;
 const MAX_NOTES = 4;
 const MAX_LINES = 5;
 const MAX_LINE = 200;
+const EXAMPLES = 4;
+const MAX_EXAMPLES = 5;
 
 export interface SummaryRequest {
   /** Studied language (the white side). */
@@ -42,6 +44,8 @@ export interface Summary {
   forms: [string, string][];
   /** A few short sections: how it's used, don't mix up, register… */
   notes: { title: string; lines: string[] }[];
+  /** Short sentences using the word (studied language), each with its translation when the notes are in the known language ("" otherwise). */
+  examples: { title: string; items: [string, string][] };
 }
 
 export function summaryRequestOk(r: SummaryRequest): boolean {
@@ -61,8 +65,10 @@ export function summaryMessages(r: SummaryRequest): { role: "system" | "user"; c
     `- "gist": a few words: the part of speech and the one grammar fact that matters most (irregular, reflexive, gender…), then " · " and the meaning in a few words.`,
     `- "forms": the forms a learner needs, at most ${MAX_FORMS} rows, each {"label": a short grammar term in ${lang}, "value": the ${from} forms}. A verb: the present (all persons), other tenses only where they are irregular, plus the participle. A noun: singular and plural, with articles where ${from} has them. An adjective: its gender and number forms. Only forms that exist for this meaning. Words that don't change: [].`,
     `- "notes": 1 to 3 sections, each {"title": 1 to 3 plain words in ${lang}, "lines": 1 to 4 short lines}. Pick only what really helps with this word: how it is used (prepositions or cases it takes, set constructions, common collocations), what not to mix it up with (near-synonyms, false friends) and the difference, register or region when notable, other common meanings.`,
-    `No sentences used as examples: collocations and constructions as bare phrases only (e.g. "tener hambre", not "Tengo hambre."). Nothing obvious or generic. Every line under 15 words. No markdown, no exclamation marks.`,
-    `Return JSON: {"gist": "...", "forms": [{"label": "...", "value": "..."}], "notes": [{"title": "...", "lines": ["..."]}]}`,
+    `In "notes", collocations and constructions as bare phrases (e.g. "tener hambre", not "Tengo hambre."): the sentences go in "examples". Nothing obvious or generic. Every line under 15 words. No markdown, no exclamation marks.`,
+    `- "examples": {"title": a word or two in ${lang} meaning "examples", "items": ${EXAMPLES} short natural ${from} sentences (under 12 words) using the word in this meaning}. Each holds the word itself; together they show it in different everyday situations, in different forms, and in the constructions from "notes". Not textbook lines: what people really say, write or hear.` +
+      (own ? ` Each item {"text": the sentence, "gloss": ""}.` : ` Each item {"text": the ${from} sentence, "gloss": its ${to} translation}.`),
+    `Return JSON: {"gist": "...", "forms": [{"label": "...", "value": "..."}], "notes": [{"title": "...", "lines": ["..."]}], "examples": {"title": "...", "items": [{"text": "...", "gloss": "..."}]}}`,
   ].join("\n");
   return [
     { role: "system", content: system },
@@ -77,8 +83,16 @@ export const SUMMARY_SCHEMA = {
     gist: { type: "string" },
     forms: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } },
     notes: { type: "array", items: { type: "object", properties: { title: { type: "string" }, lines: { type: "array", items: { type: "string" } } }, required: ["title", "lines"] } },
+    examples: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        items: { type: "array", items: { type: "object", properties: { text: { type: "string" }, gloss: { type: "string" } }, required: ["text", "gloss"] } },
+      },
+      required: ["title", "items"],
+    },
   },
-  required: ["gist", "forms", "notes"],
+  required: ["gist", "forms", "notes", "examples"],
 };
 
 /** One line of text: no markdown emphasis or list marks, within `max`. */
@@ -108,7 +122,7 @@ export function parseSummary(reply: unknown): Summary | null {
     }
   }
   if (!v || typeof v !== "object") return null;
-  const o = v as { gist?: unknown; forms?: unknown; notes?: unknown };
+  const o = v as { gist?: unknown; forms?: unknown; notes?: unknown; examples?: unknown };
   const forms: [string, string][] = [];
   for (const f of Array.isArray(o.forms) ? o.forms : []) {
     const x = (f ?? {}) as { label?: unknown; value?: unknown };
@@ -124,8 +138,17 @@ export function parseSummary(reply: unknown): Summary | null {
     if (title && lines.length) notes.push({ title, lines });
     if (notes.length === MAX_NOTES) break;
   }
+  const ex = (o.examples ?? {}) as { title?: unknown; items?: unknown };
+  const items: [string, string][] = [];
+  for (const e of Array.isArray(ex.items) ? ex.items : []) {
+    const x = (typeof e === "string" ? { text: e } : (e ?? {})) as { text?: unknown; gloss?: unknown };
+    const text = line(x.text);
+    if (text) items.push([text, line(x.gloss)]);
+    if (items.length === MAX_EXAMPLES) break;
+  }
+  const examples = { title: items.length ? line(ex.title, 60) : "", items };
   const gist = line(o.gist, 120);
-  return gist || forms.length || notes.length ? { gist, forms, notes } : null;
+  return gist || forms.length || notes.length || items.length ? { gist, forms, notes, examples } : null;
 }
 
 /** What a summary is kept under: the same words make the same key, on the server and on devices. */
@@ -153,6 +176,13 @@ export function devSummary(r: SummaryRequest): Summary {
       { title: "Don't mix up", lines: [`${w} and its neighbour: they differ.`] },
       { title: "Register", lines: ["Neutral. Dev placeholder."] },
     ],
+    examples: {
+      title: "Examples",
+      items: [
+        [`A dev sentence with ${w} in it.`, r.in === r.from ? "" : `(${clean(r.translation)})`],
+        [`Another one, where ${w} comes later.`, r.in === r.from ? "" : `(${clean(r.translation)})`],
+      ],
+    },
   };
 }
 
@@ -210,12 +240,15 @@ export function summarySoFar(text: string): Summary | null {
 
 /** The notes as they would stream in, a line at a time: for notes that came whole, and local dev. The last is `s`. */
 export function summarySteps(s: Summary): Summary[] {
-  const out: Summary[] = [{ gist: s.gist, forms: [], notes: [] }];
-  for (let i = 1; i <= s.forms.length; i++) out.push({ gist: s.gist, forms: s.forms.slice(0, i), notes: [] });
+  const none = { title: "", items: [] };
+  const out: Summary[] = [{ gist: s.gist, forms: [], notes: [], examples: none }];
+  for (let i = 1; i <= s.forms.length; i++) out.push({ gist: s.gist, forms: s.forms.slice(0, i), notes: [], examples: none });
   const done: Summary["notes"] = [];
   for (const n of s.notes) {
-    for (let j = 1; j <= n.lines.length; j++) out.push({ gist: s.gist, forms: s.forms, notes: [...done, { title: n.title, lines: n.lines.slice(0, j) }] });
+    for (let j = 1; j <= n.lines.length; j++) out.push({ gist: s.gist, forms: s.forms, notes: [...done, { title: n.title, lines: n.lines.slice(0, j) }], examples: none });
     done.push(n);
   }
+  const items = s.examples?.items ?? [];
+  for (let j = 1; j <= items.length; j++) out.push({ ...s, examples: { title: s.examples.title, items: items.slice(0, j) } });
   return out;
 }

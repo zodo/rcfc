@@ -9,6 +9,7 @@ import { sqliteD1 } from "./support/d1";
 import { Device, T0 } from "./support/harness";
 
 const CODE = "ABCDEFGHIJKLMN23";
+const NONE = { title: "", items: [] };
 const req = (o: Partial<SummaryRequest> = {}): SummaryRequest => ({ from: "es", to: "en", in: "es", word: "tener", translation: "to have", ...o });
 
 describe("summary prompts", () => {
@@ -40,9 +41,25 @@ describe("summary prompts", () => {
         "x".repeat(201) +
         '"]},{"title":"vacío","lines":[]}]}\n```',
     );
-    expect(s).toEqual({ gist: "verbo irregular · poseer", forms: [["presente", "tengo, tienes"]], notes: [{ title: "Uso", lines: ["tener hambre"] }] });
+    expect(s).toEqual({ gist: "verbo irregular · poseer", forms: [["presente", "tengo, tienes"]], notes: [{ title: "Uso", lines: ["tener hambre"] }], examples: NONE });
     expect(parseSummary("nonsense")).toBeNull();
-    expect(parseSummary({ gist: "", forms: [], notes: [] })).toBeNull();
+    expect(parseSummary({ gist: "", forms: [], notes: [], examples: NONE })).toBeNull();
+  });
+
+  it("asks for everyday examples, translated only when written in the known language", () => {
+    const own = summaryMessages(req())[0].content;
+    expect(own).toContain('"examples"');
+    expect(own).toContain('{"text": the sentence, "gloss": ""}');
+    expect(summaryMessages(req({ in: "en" }))[0].content).toContain('"gloss": its English translation');
+  });
+
+  it("reads the examples: bare strings too, empty ones dropped, at most five", () => {
+    const s = parseSummary({ gist: "v", forms: [], notes: [], examples: { title: "Ejemplos", items: [{ text: "Tengo frío.", gloss: "I'm cold." }, { text: "" }, "¿Tienes tiempo?", ...Array(9).fill({ text: "Tengo uno." }) ] } });
+    expect(s!.examples.title).toBe("Ejemplos");
+    expect(s!.examples.items.slice(0, 2)).toEqual([["Tengo frío.", "I'm cold."], ["¿Tienes tiempo?", ""]]);
+    expect(s!.examples.items).toHaveLength(5);
+    expect(parseSummary({ gist: "", examples: { title: "x", items: ["Tengo frío."] } })).toEqual({ gist: "", forms: [], notes: [], examples: { title: "x", items: [["Tengo frío.", ""]] } });
+    expect(parseSummary({ gist: "v", examples: { title: "x", items: [] } })!.examples).toEqual(NONE);
   });
 });
 
@@ -50,9 +67,9 @@ describe("streamed notes", () => {
   const full = JSON.stringify(REPLY_FULL);
   it("reads whole lines only from a reply still arriving", () => {
     expect(summarySoFar('{"gist": "verbo irreg')).toBeNull();
-    expect(summarySoFar('```json\n{"gist": "verbo · poseer", "forms": [{"label": "pres')).toEqual({ gist: "verbo · poseer", forms: [], notes: [] });
-    expect(summarySoFar('{"gist": "v", "forms": [{"label": "presente", "value": "tengo"}, {"label": "par')).toEqual({ gist: "v", forms: [["presente", "tengo"]], notes: [] });
-    expect(summarySoFar('{"gist": "v", "forms": [], "notes": [{"title": "Uso", "lines": ["tener \\"hambre\\"", "tener s')).toEqual({ gist: "v", forms: [], notes: [{ title: "Uso", lines: ['tener "hambre"'] }] });
+    expect(summarySoFar('```json\n{"gist": "verbo · poseer", "forms": [{"label": "pres')).toEqual({ gist: "verbo · poseer", forms: [], notes: [], examples: NONE });
+    expect(summarySoFar('{"gist": "v", "forms": [{"label": "presente", "value": "tengo"}, {"label": "par')).toEqual({ gist: "v", forms: [["presente", "tengo"]], notes: [], examples: NONE });
+    expect(summarySoFar('{"gist": "v", "forms": [], "notes": [{"title": "Uso", "lines": ["tener \\"hambre\\"", "tener s')).toEqual({ gist: "v", forms: [], notes: [{ title: "Uso", lines: ['tener "hambre"'] }], examples: NONE });
     // Every prefix reads, and the whole reply reads as parseSummary does.
     for (let i = 0; i < full.length; i++) summarySoFar(full.slice(0, i));
     expect(summarySoFar(full)).toEqual(parseSummary(full));
@@ -61,8 +78,8 @@ describe("streamed notes", () => {
   it("steps through whole notes a line at a time, ending on them", () => {
     const s = parseSummary(full)!;
     const steps = summarySteps(s);
-    expect(steps[0]).toEqual({ gist: s.gist, forms: [], notes: [] });
-    expect(steps).toHaveLength(1 + s.forms.length + s.notes.reduce((n, x) => n + x.lines.length, 0));
+    expect(steps[0]).toEqual({ gist: s.gist, forms: [], notes: [], examples: NONE });
+    expect(steps).toHaveLength(1 + s.forms.length + s.notes.reduce((n, x) => n + x.lines.length, 0) + s.examples.items.length);
     expect(steps.at(-1)).toEqual(s);
   });
 });
@@ -77,6 +94,7 @@ const REPLY_FULL = {
     { title: "Uso", lines: ["tener hambre, tener sed", "tener que + infinitivo"] },
     { title: "No confundir", lines: ["haber: auxiliar"] },
   ],
+  examples: { title: "Ejemplos", items: [{ text: "Tengo dos hermanos.", gloss: "" }, { text: "¿Tienes hambre?", gloss: "" }] },
 };
 
 class MemoryBucket implements BlobStore {
@@ -90,8 +108,8 @@ class MemoryBucket implements BlobStore {
   }
 }
 
-const REPLY = { gist: "verbo irregular · poseer", forms: [{ label: "presente", value: "tengo, tienes, tiene" }], notes: [{ title: "Uso", lines: ["tener hambre, tener sed"] }] };
-const SUMMARY: Summary = { gist: "verbo irregular · poseer", forms: [["presente", "tengo, tienes, tiene"]], notes: [{ title: "Uso", lines: ["tener hambre, tener sed"] }] };
+const REPLY = { gist: "verbo irregular · poseer", forms: [{ label: "presente", value: "tengo, tienes, tiene" }], notes: [{ title: "Uso", lines: ["tener hambre, tener sed"] }], examples: { title: "Ejemplos", items: [{ text: "Tengo frío.", gloss: "" }] } };
+const SUMMARY: Summary = { gist: "verbo irregular · poseer", forms: [["presente", "tengo, tienes, tiene"]], notes: [{ title: "Uso", lines: ["tener hambre, tener sed"] }], examples: { title: "Ejemplos", items: [["Tengo frío.", ""]] } };
 
 class FakeAi implements AiRunner {
   calls: { model: string; input: Record<string, unknown> }[] = [];
@@ -153,7 +171,7 @@ describe("summary API", () => {
     const whole = parseSummary(REPLY_FULL)!;
     expect(got.at(-1)).toEqual({ summary: whole });
     const parts = got.flatMap((l) => ("part" in l ? [l.part] : []));
-    expect(parts.map((p) => p.forms.length + p.notes.reduce((n, x) => n + x.lines.length, 0))).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(parts.map((p) => p.forms.length + p.notes.reduce((n, x) => n + x.lines.length, 0) + p.examples.items.length)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     // Kept: streamed again, it comes whole at once.
     expect(await lines(await call({ ...req(), stream: true }))).toEqual([{ summary: whole }]);
     expect(await (await call(req())).json()).toEqual(whole);

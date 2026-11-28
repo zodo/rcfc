@@ -11,6 +11,7 @@
 // during the zoom, so the whole page is there when the zoom ends.
 import { app, hold } from "../app";
 import type { Note } from "../domain/collection";
+import { wordSpans } from "../domain/gap";
 import { summarySteps, type Summary } from "../domain/summary";
 import { h, toast } from "./h";
 import { t } from "../i18n/i18n";
@@ -32,13 +33,13 @@ const ZOOM = { duration: 280, easing: "cubic-bezier(.2,.7,.3,1)" };
 const ZOOM_OUT = { duration: 300, easing: "cubic-bezier(.25,.6,.3,1)" };
 
 /**
- * A page's sections, top to bottom: the gist, the forms, each note. `items`
+ * A page's sections, top to bottom: the gist, the forms, each note, the examples. `items`
  * are its lines (a form's label and value are one), in order: what a
  * language switch replaces one by one.
  */
 interface Sec {
   el: HTMLElement;
-  kind: "head" | "forms" | "note";
+  kind: "head" | "forms" | "note" | "examples";
   items: HTMLElement[][];
 }
 
@@ -54,6 +55,26 @@ function sections(note: Note, s: Summary): Sec[] {
     const items = [[h("div", { class: "sum-title" }, n.title)], ...n.lines.map((l) => [h("p", {}, l)])];
     out.push({ el: h("div", { class: "sum-sec" }, ...items.flat()), kind: "note", items });
   }
+  const ex = s.examples?.items ?? [];
+  if (ex.length) {
+    const items = [
+      ...(s.examples.title ? [[h("div", { class: "sum-title" }, s.examples.title)]] : []),
+      ...ex.map(([text, gloss]) => [h("p", { class: "sum-ex" }, h("span", { lang: from }, ...marked(note.fields.front, text, from)), ...(gloss ? [h("span", { class: "sum-gloss" }, gloss)] : []))]),
+    ];
+    out.push({ el: h("div", { class: "sum-sec" }, ...items.flat()), kind: "examples", items });
+  }
+  return out;
+}
+
+/** A sentence with the word (any form of it) in bold, so the eye finds it. */
+function marked(word: string, text: string, lang: string): (string | HTMLElement)[] {
+  const out: (string | HTMLElement)[] = [];
+  let at = 0;
+  for (const [a, b] of wordSpans(word, text, lang)) {
+    out.push(text.slice(at, a), h("b", {}, text.slice(a, b)));
+    at = b;
+  }
+  out.push(text.slice(at));
   return out;
 }
 

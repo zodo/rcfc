@@ -41,21 +41,18 @@ function runs(word: string[], ex: Tok[]): [number, number][] {
   return found;
 }
 
-/**
- * The example split around the word: the gaps go between the parts. Null when
- * the word can't be found in it, or when nothing but the word would be left.
- */
-export function gapped(word: string, example: string | undefined, lang: string): string[] | null {
+/** Where the word (any form of it) stands in the example: [start, end) spans, left to right; [] when not found. */
+export function wordSpans(word: string, example: string | undefined, lang: string): [number, number][] {
   const ex = example?.trim();
   const w = word.trim();
-  if (!ex || !w) return null;
+  if (!ex || !w) return [];
   let spans: [number, number][] = [];
   const toks = tokens(ex);
   if (NO_SPACES.has(lang.split("-")[0]) && !/\s/.test(ex)) {
     for (let i = ex.indexOf(w); i >= 0; i = ex.indexOf(w, i + w.length)) spans.push([i, i + w.length]);
   } else {
     const full = tokens(w).map((t) => t.key);
-    if (!full.length) return null;
+    if (!full.length) return [];
     const bare = full.length > 1 && ARTICLES.has(full[0]) ? full.slice(1) : null;
     // every form of it: one left standing would give the answer away
     spans = runs(bare ?? full, toks).map(([a, b]) => {
@@ -64,7 +61,17 @@ export function gapped(word: string, example: string | undefined, lang: string):
       return [toks[a].start, toks[b].end];
     });
   }
-  if (!spans.length) return null;
+  return spans;
+}
+
+/**
+ * The example split around the word: the gaps go between the parts. Null when
+ * the word can't be found in it, or when nothing but the word would be left.
+ */
+export function gapped(word: string, example: string | undefined, lang: string): string[] | null {
+  const ex = example?.trim();
+  const spans = wordSpans(word, ex, lang);
+  if (!ex || !spans.length) return null;
   const parts: string[] = [];
   let at = 0;
   for (const [s, e] of spans) {
