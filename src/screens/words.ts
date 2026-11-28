@@ -352,5 +352,5 @@ function svg(markup: string): Element {
 export { editCard as edit } from "./card";
 
 export function addLanguage(): void {
-  subPage("words", "Add a language", () => go.words(), languageForm(() => go.add(), "Add a word"));
+  subPage("words", "Add a language", () => go.words(), languageForm(() => go.add()));
 }

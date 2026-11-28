@@ -1,7 +1,5 @@
 // Tiny DOM helpers. No framework: the app has a handful of screens.
 
-import { LANGS, MORE } from "../domain/langs";
-
 type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, unknown>;
 
@@ -73,21 +71,6 @@ export function langName(code: string): string {
   } catch {
     return code;
   }
-}
-
-export { LANGS };
-
-const byName = (codes: string[]) => codes.map((c) => [c, langName(c)] as const).filter(([c, n]) => !names || n !== c).sort((a, b) => a[1].localeCompare(b[1]));
-let sorted: { offered: (readonly [string, string])[]; more: (readonly [string, string])[] } | undefined;
-
-/** A language picker: the offered languages by name, then every other one under "More languages". */
-export function langSelect(name: string, value: string): HTMLSelectElement {
-  sorted ??= { offered: byName(LANGS), more: byName(MORE) };
-  const s = h("select", { name });
-  const option = ([c, n]: readonly [string, string]) => h("option", { value: c, selected: c === value }, n);
-  if (!LANGS.includes(value) && !MORE.includes(value)) s.appendChild(option([value, langName(value)]));
-  s.append(...sorted.offered.map(option), h("optgroup", { label: "More languages" }, ...sorted.more.map(option)));
-  return s;
 }
 
 /** The speak button's icon. */

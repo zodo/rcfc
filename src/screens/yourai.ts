@@ -23,9 +23,9 @@ import {
 } from "../import/anything";
 import { refreshStatuses, statusById } from "../statuses";
 import { baseLang, isLang } from "../domain/langs";
-import { h, langName, langSelect, slip, toast } from "../ui/h";
+import { h, langName, slip, toast } from "../ui/h";
 import { marks } from "../ui/marks";
-import { deckFor, languages, lastLanguage, rememberLanguage, rememberTranslation, setOpenChip, translationFor } from "./languages";
+import { deckFor, languagePicker, languages, lastLanguage, rememberLanguage, rememberTranslation, setOpenChip, translationFor } from "./languages";
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
@@ -260,7 +260,7 @@ export function proposalCount(p: Proposal): string {
 /** The pickers for rows that name no language, or null. */
 export function fallbackPickers(p: Proposal, redraw: () => void): HTMLElement | null {
   if (!p.plan.unnamed) return null;
-  const from = langSelect("from", p.fallback.from), to = langSelect("to", p.fallback.to);
+  const from = languagePicker("from", p.fallback.from), to = languagePicker("to", p.fallback.to);
   from.addEventListener("change", () => (setFallback(from.value, translationFor(from.value)), redraw()));
   to.addEventListener("change", () => (setFallback(from.value, to.value), redraw()));
   return h("div", { class: "row2 ya-langs" }, h("label", {}, p.plan.unnamed === p.read.rows.length ? "Words are in" : "Words without a language are in", from), h("label", {}, "Translations in", to));

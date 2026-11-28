@@ -262,8 +262,12 @@ async function run(s: Browser, url: string) {
   await s.js(`history.back();`); // tabs replace each other: back is Study
   await s.until("welcome", `document.querySelector(".welcome-card")`);
 
-  log("pick a language: lands on adding its first word");
-  await s.click("button", "Start");
+  log("pick a language: a search finds any one by its name in English, its own or yours; picking it lands on adding its first word");
+  await shot(s, "welcome");
+  await s.type(".welcome-card input[name=find-language]", "slovenč");
+  await s.until("Slovak found by its own name", `document.querySelector(".lang-hits .chip")?.dataset.lang === "sk"`);
+  await s.js(`const i = document.querySelector(".welcome-card input[name=find-language]"); i.value = ""; i.dispatchEvent(new Event("input"));`);
+  await s.click(".lang-hits .chip[data-lang=es]", "Spanish");
   await s.until("Add: Spanish", `document.querySelector("select[name=language]")?.selectedOptions[0]?.textContent === "Spanish"`);
 
   log("a blank card: pencil notes point at its places, the languages in them");
@@ -525,10 +529,18 @@ async function run(s: Browser, url: string) {
   await s.type("input[name=front]", "der");
   await s.js(`const l = document.querySelector("select[name=language]"); l.value = "new"; l.dispatchEvent(new Event("change"));`);
   await s.until("Add a language", `document.querySelector(".pile-sheet h2")?.textContent === "Add a language"`);
-  await s.js(`const l = document.querySelector(".pile-sheet select[name=from]"); l.value = "de"; l.dispatchEvent(new Event("change"));`);
-  await s.click(".pile-sheet button[type=submit]", "Use it");
+  await s.click(".pile-sheet .lang-hits .chip[data-lang=de]", "German");
   await s.until("German, what was typed kept", `document.querySelector("select[name=language]")?.selectedOptions[0]?.textContent === "German" && document.querySelector("input[name=front]").value === "der" && !document.querySelector(".pile-sheet")`);
   await shot(s, "add-language");
+  log("the translation's picker is short; Other language… finds any one on a sheet and adds it there");
+  await s.until("short", `document.querySelector("select[name=to]").options.length < 6 && document.querySelector("select[name=to]").lastElementChild.value === "other"`);
+  await s.js(`const t = document.querySelector("select[name=to]"); t.value = "other"; t.dispatchEvent(new Event("change"));`);
+  await s.until("Pick a language", `document.querySelector(".pile-sheet h2")?.textContent === "Pick a language" && document.querySelector("select[name=to]").value === "en"`);
+  await s.type(".pile-sheet input[name=find-language]", "slov");
+  await shot(s, "pick-language");
+  await s.click(".pile-sheet .lang-hits .chip[data-lang=sk]", "Slovak");
+  await s.until("into Slovak", `!document.querySelector(".pile-sheet") && document.querySelector("select[name=to]").value === "sk" && ${noteText(".ed-note-trans")}.includes("Slovak")`);
+  await s.js(`const t = document.querySelector("select[name=to]"); t.value = "en"; t.dispatchEvent(new Event("change"));`);
   await s.type("input[name=front]", "der Schlüssel");
   await s.type("input[name=back]", "key");
   await s.click("button.ed-add", "Add");

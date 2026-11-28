@@ -37,7 +37,7 @@ export async function home(): Promise<void> {
   const langs = languages();
   if (langs.length === 0) {
     // A card, the shape of the launch pile's: on a first launch the RCFC card turns over into it.
-    const card = h("div", { class: "welcome-card" }, h("p", {}, "Flashcards scheduled by RWKV, a neural memory model that runs on your device."), languageForm(() => go.add(), "Start"));
+    const card = h("div", { class: "welcome-card" }, h("p", {}, "Flashcards scheduled by RWKV, a neural memory model that runs on your device."), languageForm(() => go.add()));
     page("home", "Welcome", card);
     launchToWelcome(app.root, card);
     return;

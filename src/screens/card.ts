@@ -16,13 +16,13 @@ import type { NoteDeleted, NoteRestored } from "../domain/events";
 import type { EntityId } from "../domain/ids";
 import type { PicState, SketchResult } from "../pictures";
 import { foldWhenTight } from "../ui/fold";
-import { h, ICON_PEN, ICON_SPEAK, langName, langSelect, slip } from "../ui/h";
+import { h, ICON_PEN, ICON_SPEAK, langName, slip } from "../ui/h";
 import { Ink } from "../ui/ink";
 import { arrowNote, pickWord } from "../ui/pencil";
 import { cutout, cutoutReady } from "../ui/picture";
 import { SketchNote } from "../ui/sketch";
 import { languageOfText } from "../domain/script";
-import { deckFor, languageForm, languages, lastLanguage, openLabel, rememberLanguage, rememberTranslation, translationFor } from "./languages";
+import { deckFor, languageForm, languagePicker, languages, lastLanguage, openLabel, rememberLanguage, rememberTranslation, translationFor } from "./languages";
 import { yourAiOnWords } from "./yourai";
 import { stickersSheet, stickerTag, type StickerTarget } from "./stickers";
 
@@ -135,7 +135,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     fromSel.replaceChildren(...[...new Set([...languages(), from!])].map((l) => h("option", { value: l, selected: l === from }, langName(l))), h("option", { value: NEW_LANG }, "Add a language…"));
   };
   fillFrom();
-  const toSel = langSelect("to", to);
+  const toSel = languagePicker("to", to);
   const fromWord = pickWord(fromSel, "Language of the word");
   const toWord = pickWord(toSel, "Language of the translation");
   const plain = (l: string) => h("span", { class: "lang-plain" }, langName(l));
@@ -209,7 +209,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
         close();
         setFrom(l);
         front.focus();
-      }, "Use it"),
+      }),
     );
   });
   toSel.addEventListener("change", () => setTo(toSel.value));

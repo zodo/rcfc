@@ -134,3 +134,67 @@ export function languageName(code: string): string {
     return code;
   }
 }
+
+// ---------------------------------------------------------------- search
+
+/** For matching: lower case, accents off ("Slovenčina" → "slovencina"). */
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+
+const displays = new Map<string, Intl.DisplayNames | null>();
+function nameIn(display: string, code: string): string | undefined {
+  if (!displays.has(display)) {
+    try {
+      displays.set(display, new Intl.DisplayNames([display], { type: "language" }));
+    } catch {
+      displays.set(display, null);
+    }
+  }
+  try {
+    const n = displays.get(display)?.of(code);
+    return n && n !== code ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A language's own name ("slovenčina"), when it differs from the English one. */
+export function ownName(code: string): string | undefined {
+  const own = nameIn(code, code);
+  return own && fold(own) !== fold(nameIn("en", code) ?? "") ? own : undefined;
+}
+
+export interface LanguageHit {
+  code: string;
+  /** The name the query matched, when it isn't the English one ("словацкий"). */
+  matched?: string;
+}
+
+/**
+ * Languages whose name starts with the query, or has a word that does: in
+ * English, in their own language and in each of `in` (the user's languages),
+ * so "slo", "slovenčina" and "слов" all find Slovak. A code finds itself.
+ * Offered languages first; within that, English names starting with it first.
+ */
+export function searchLanguages(query: string, inLangs: readonly string[] = [], limit = 30): LanguageHit[] {
+  const q = fold(query.trim());
+  if (!q) return [];
+  const shows = [...new Set(["en", ...inLangs.map(baseLang)])];
+  const hits: { code: string; matched?: string; rank: number; en: string }[] = [];
+  for (const code of [...LANGS, ...MORE]) {
+    const en = nameIn("en", code);
+    if (!en) continue;
+    const names = [en, ...shows.slice(1).map((d) => nameIn(d, code)), nameIn(code, code)].filter((n): n is string => !!n);
+    let best: { rank: number; name: string } | undefined;
+    names.forEach((name, i) => {
+      const f = fold(name);
+      const rank = f.startsWith(q) ? (i === 0 ? 0 : 1) : f.split(/[^\p{L}]+/u).some((w) => w.startsWith(q)) ? 2 : -1;
+      if (rank >= 0 && (!best || rank < best.rank)) best = { rank, name };
+    });
+    if (!best && code === q) best = { rank: 0, name: en };
+    if (!best) continue;
+    const offered = code in LANGUAGES ? 0 : 3;
+    hits.push({ code, en, rank: best.rank + offered, ...(fold(best.name) !== fold(en) && { matched: best.name }) });
+  }
+  hits.sort((a, b) => a.rank - b.rank || a.en.localeCompare(b.en));
+  return hits.slice(0, limit).map(({ code, matched }) => (matched ? { code, matched } : { code }));
+}

@@ -5,11 +5,12 @@
 // language. Under each studied language sits one hidden deck, because the
 // model takes a deck id (src/domain/rows.ts): made with its first word, its id
 // derived from the language so devices adding offline agree.
-import { app, go } from "../app";
+import { app, go, sheet } from "../app";
 import { derivedEntityId, type EntityId } from "../domain/ids";
 import { labelPile, pileLabel } from "../domain/labels";
 import { languagePile } from "../domain/piles";
-import { h, LANGS, langName, langSelect } from "../ui/h";
+import { baseLang, isLang, LANGS, searchLanguages } from "../domain/langs";
+import { h, langName } from "../ui/h";
 
 const LAST_KEY = "rcfc:lastLanguage";
 const OPEN_KEY = "rcfc:wordsOpen";
@@ -117,26 +118,102 @@ export async function deckFor(lang: string): Promise<EntityId> {
   return id;
 }
 
-/** "I'm learning … / I speak …": picks a language (made once its first word is added) and its translations' language. */
-export function languageForm(onDone: (lang: string) => void, submitLabel: string): HTMLFormElement {
-  // Suggest a language not studied yet, translated into the language used so far.
+/** The phone's languages, the app's codes ("nb-NO" → "no"), first preferred first. */
+export function deviceLanguages(): string[] {
+  const nav = typeof navigator === "undefined" ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
+  return [...new Set(nav.filter(Boolean).map(baseLang).filter(isLang))];
+}
+
+/** The user's languages, most used first: the studied ones and their translations', then the phone's. */
+export function yourLanguages(): string[] {
+  const n = new Map<string, number>();
+  for (const x of app.store.col.liveNotes()) for (const l of [x.lang_pair.from, x.lang_pair.to]) n.set(l, (n.get(l) ?? 0) + 1);
+  return [...new Set([...[...n].sort((a, b) => b[1] - a[1]).map(([l]) => l), ...deviceLanguages()])];
+}
+
+/** The most studied languages, by name: what the search offers before anything is typed. */
+const popular = () => LANGS.slice(0, 18).sort((a, b) => langName(a).localeCompare(langName(b)));
+
+/**
+ * A search field over every language and the languages it finds, as chips: in
+ * English, in their own language and in the user's ("slo", "slovenčina",
+ * "слов"). Before anything is typed: `suggest`. Enter picks the first.
+ */
+function languageSearch(onPick: (lang: string) => void, skip: () => string[], suggest: () => string[] = popular): { input: HTMLInputElement; chips: HTMLElement; render: () => void } {
+  const input = h("input", { type: "search", name: "find-language", placeholder: "Search languages", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterkeyhint: "done" });
+  const chips = h("div", { class: "chips lang-hits" });
+  let first: string | undefined;
+  const render = () => {
+    const out = skip();
+    const q = input.value.trim();
+    const hits = (q ? searchLanguages(q, yourLanguages()) : suggest().map((code) => ({ code, matched: undefined }))).filter((x) => !out.includes(x.code));
+    first = hits[0]?.code;
+    chips.replaceChildren(
+      ...hits.map((x) => h("button", { type: "button", class: "chip", "data-lang": x.code, onclick: () => onPick(x.code) }, langName(x.code), x.matched ? h("span", { class: "also" }, ` ${x.matched}`) : null)),
+    );
+    if (!hits.length) chips.append(h("p", { class: "muted" }, "No language by that name"));
+  };
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (first) onPick(first);
+  });
+  render();
+  return { input, chips, render };
+}
+
+/** A sheet to find any language by name. */
+export function pickLanguage(onPick: (lang: string) => void, skip: string[] = []): void {
+  const find = languageSearch((l) => (close(), onPick(l)), () => skip);
+  find.input.setAttribute("aria-label", "Search languages"); // on the form it is labelled "I'm learning"
+  const close = sheet("Pick a language", "Pick a language", find.input, find.chips);
+}
+
+const OTHER = "other";
+
+/**
+ * A language picker that stays short: this one, the user's languages and the
+ * phone's, then "Other language…", which finds any language on a sheet (and
+ * adds it here). Picking fires `change` as a plain select would.
+ */
+export function languagePicker(name: string, value: string): HTMLSelectElement {
+  const s = h("select", { name });
+  const option = (c: string) => h("option", { value: c }, langName(c));
+  s.append(...[...new Set([value, ...yourLanguages()])].map(option), h("option", { value: OTHER }, "Other language…"));
+  s.value = value;
+  // The value before the picker opened (the screen sets it too, without a change event): what Other puts back.
+  let was = value;
+  s.addEventListener("focus", () => (was = s.value));
+  s.addEventListener("change", (e) => {
+    if (s.value !== OTHER) return void (was = s.value);
+    e.stopImmediatePropagation();
+    s.value = was;
+    pickLanguage((l) => {
+      if (![...s.options].some((o) => o.value === l)) s.insertBefore(option(l), s.lastElementChild);
+      s.value = was = l;
+      s.dispatchEvent(new Event("change"));
+    });
+  });
+  return s;
+}
+
+/** "I speak … / I'm learning …": picks a language (made once its first word is added) and its translations' language. */
+export function languageForm(onDone: (lang: string) => void): HTMLElement {
   const last = lastLanguage();
-  const to = last ? translationFor(last) : "en";
-  const used = new Set(languages());
-  const learning = langSelect("from", LANGS.find((c) => !used.has(c) && c !== to) ?? "es");
-  const speak = langSelect("to", to);
-  return h(
-    "form",
-    {
-      class: "card-box",
-      onsubmit: (e: Event) => {
-        e.preventDefault();
-        rememberLanguage(learning.value);
-        rememberTranslation(learning.value, speak.value);
-        onDone(learning.value);
-      },
+  const to = last ? translationFor(last) : (deviceLanguages()[0] ?? "en");
+  const speak = languagePicker("to", to);
+  const studied = languages();
+  // Before anything is typed: the most studied languages not studied yet.
+  const find = languageSearch(
+    (l) => {
+      rememberLanguage(l);
+      rememberTranslation(l, speak.value);
+      onDone(l);
     },
-    h("div", { class: "row2" }, h("label", {}, "I'm learning", learning), h("label", {}, "I speak", speak)),
-    h("button", { class: "primary", type: "submit" }, submitLabel),
+    () => [speak.value],
+    () => popular().filter((l) => !studied.includes(l)),
   );
+  speak.addEventListener("change", find.render);
+  return h("div", { class: "card-box lang-form" }, h("label", {}, "I speak", speak), h("label", {}, "I'm learning", find.input), find.chips);
 }
