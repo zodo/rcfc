@@ -35,6 +35,7 @@ const locale: Locale = {
     "Share with AI": "分享给 AI",
     "Notes, edit, share": "笔记、编辑、分享",
     "pull the card down ↓": "把卡片往下拉 ↓",
+    "turn it over first": "先把卡片翻过来",
     "Let's talk about this word from my flashcards ({lang}):": "我们来聊聊我的单词卡（{lang}）里的这个词：",
     "Example: {text}": "例句：{text}",
     "My note: {text}": "我的笔记：{text}",

@@ -505,7 +505,9 @@ class Table {
     const flipper = h("div", { class: "flipper" }, f.front, f.back, lip("front", f.front), lip("back", f.back), h("div", { class: "rim l" }), h("div", { class: "rim r" }));
     const stamps = { good: h("div", { class: "stamp good" }, t("got it")), again: h("div", { class: "stamp again" }, t("again")), easy: h("div", { class: "stamp easy" }, t("easy")) };
     const pullHint = h("div", { class: "pull-hint", "aria-hidden": "true" }, t("pull the card down ↓"));
-    const el = h("div", { class: "flashcard" }, shadow, flipper, stamps.good, stamps.again, stamps.easy, pullHint);
+    // Pulled down before it is turned: not yet (the pockets are for a card whose answer was seen).
+    const notYet = h("div", { class: "pull-hint", "aria-hidden": "true" }, t("turn it over first"));
+    const el = h("div", { class: "flashcard" }, shadow, flipper, stamps.good, stamps.again, stamps.easy, pullHint, notYet);
     el.style.zIndex = "20";
     this.pile.append(el);
     const body = new Body(el, this.pile.offsetWidth, this.pile.offsetHeight, shRest, shLift);
@@ -856,7 +858,7 @@ class Table {
     };
 
     // Dragging: the card follows the finger, turning around the point held.
-    let down: { x: number; y: number; bx: number; by: number; br: number; moved: boolean; queued: boolean; zone: Dir | 0; turning: boolean; target: Element | null } | null = null;
+    let down: { x: number; y: number; bx: number; by: number; br: number; moved: boolean; queued: boolean; zone: Dir | 0; turning: boolean; early: boolean; target: Element | null } | null = null;
     let samples: { x: number; y: number; t: number }[] = [];
     const velocity = (e: PointerEvent) => {
       const s0 = samples[0], dt = s0 ? Math.max(1, performance.now() - s0.t) : 1;
@@ -866,7 +868,7 @@ class Table {
       putDown(); // raised by the tab: a touch on the card puts them down (a pull raises them again)
       if (busy || (e.target as HTMLElement).closest("button")) return;
       body.grab(e.clientX, e.clientY);
-      down = { x: e.clientX, y: e.clientY, bx: body.x, by: body.y, br: body.r, moved: false, queued: false, zone: 0, turning: false, target: e.target as Element };
+      down = { x: e.clientX, y: e.clientY, bx: body.x, by: body.y, br: body.r, moved: false, queued: false, zone: 0, turning: false, early: false, target: e.target as Element };
       samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
       try {
         el.setPointerCapture(e.pointerId);
@@ -892,6 +894,11 @@ class Table {
         }
         body.x = down.bx + dx * 0.18;
         body.y = down.by + dy * 0.1;
+        if (!down.early && dy > 30 && dy > 2 * Math.abs(dx)) {
+          down.early = true;
+          notYet.classList.add("show");
+          haptic("tick");
+        }
         if (!body.moving) body.render();
         return;
       }
@@ -934,6 +941,14 @@ class Table {
         return;
       }
       const { vx, vy } = velocity(e);
+      if (!revealed && d.early) {
+        // Not yet: back to its spot with a little shake, the note fading after a moment.
+        settle();
+        turn.to(0, { k: 320, c: 16 });
+        el.animate(["0px 0px", "-7px 0px", "6px 0px", "-3px 0px", "1px 0px", "0px 0px"].map((v) => ({ translate: v })), { duration: 380, easing: "ease-in-out" });
+        setTimeout(() => notYet.classList.remove("show"), 1600);
+        return;
+      }
       if (!revealed) {
         settle();
         const side = Math.sign(turn.a || vx) as 1 | -1;

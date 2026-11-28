@@ -35,6 +35,7 @@ const locale: Locale = {
     "Share with AI": "Partager avec l'IA",
     "Notes, edit, share": "Notes, modifier, partager",
     "pull the card down ↓": "tirez la carte vers le bas ↓",
+    "turn it over first": "retournez-la d'abord",
     "Let's talk about this word from my flashcards ({lang}):": "Parlons de ce mot de mes cartes ({lang}) :",
     "Example: {text}": "Exemple : {text}",
     "My note: {text}": "Ma note : {text}",

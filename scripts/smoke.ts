@@ -330,6 +330,12 @@ async function run(s: Browser, url: string) {
   const first = await s.until<string>("first card", `document.querySelector(".flashcard:not(.leaving) .face.prompt")?.textContent`);
   if (first !== "hola") throw new Error(`first card is "${first}", expected "hola"`);
   await s.until("a new word is pronounced (silently)", `window.__rcfcSpoken.includes("hola")`);
+  log("pulled down before it is turned: not yet, with a pencil note; it stays unturned");
+  await s.drag(".flashcard:not(.leaving) .side.front", 0, 200, async () => {
+    await s.until("turn it over first", `[...document.querySelectorAll(".flashcard:not(.leaving) .pull-hint.show")].some((e) => e.textContent === "turn it over first")`);
+    await shot(s, "study-not-yet");
+  });
+  await s.until("still unturned, back in its spot", `!document.querySelector(".flashcard:not(.leaving)").classList.contains("turned") && !document.querySelector(".controls.pocketing") && document.querySelector("button.secondary.big")?.textContent === "Show answer"`);
   await s.click("button", "Show answer");
   await s.until("picture with the answer", `document.querySelector(".answer:not(.hidden) .pic img")?.naturalWidth > 0`, 30_000);
   await shot(s, "study-picture");

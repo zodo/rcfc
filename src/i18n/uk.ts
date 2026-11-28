@@ -39,6 +39,7 @@ const locale: Locale = {
     "Share with AI": "Поділитися з ШІ",
     "Notes, edit, share": "Нотатки, змінити, поділитися",
     "pull the card down ↓": "потягніть картку вниз ↓",
+    "turn it over first": "спершу переверніть",
     "Let's talk about this word from my flashcards ({lang}):": "Обговорімо це слово з моїх карток ({lang}):",
     "Example: {text}": "Приклад: {text}",
     "My note: {text}": "Моя нотатка: {text}",
