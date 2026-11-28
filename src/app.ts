@@ -8,7 +8,7 @@ import type { Speech } from "./speech";
 import type { Summaries } from "./summaries";
 import type { Hold } from "./router";
 import type { Store } from "./store";
-import type { Sync } from "./sync";
+import { cantReach, SYNC_STATUS_EVENT, type Sync } from "./sync";
 import { append, clear, h } from "./ui/h";
 import { t } from "./i18n/i18n";
 
@@ -117,10 +117,22 @@ function nav(active: Tab) {
     const icon = h("span", { class: "nav-icon", "aria-hidden": "true" });
     icon.innerHTML = ICONS[s];
     const to = () => go[s]();
-    return h("button", { class: `nav-item${active === s ? " active" : ""}`, onclick: () => (leaveGuard?.(to) ? undefined : to()), "aria-label": label }, icon, h("span", {}, label));
+    return h("button", { class: `nav-item${active === s ? " active" : ""}`, "data-tab": s, onclick: () => (leaveGuard?.(to) ? undefined : to()), "aria-label": label }, icon, h("span", {}, label));
   };
-  return h("nav", { class: "nav" }, item("home", t("Study")), item("words", t("Words")), item("settings", t("Settings")));
+  const el = h("nav", { class: "nav" }, item("home", t("Study")), item("words", t("Words")), item("settings", t("Settings")));
+  syncDot(el);
+  return el;
 }
+
+/** A dot on the Settings tab while the server can't be reached; Settings says why (src/screens/sync.ts). */
+function syncDot(root: ParentNode = document): void {
+  const tab = root.querySelector<HTMLElement>('.nav-item[data-tab="settings"]');
+  if (!tab) return;
+  const down = !!app.sync && cantReach(app.sync.status);
+  tab.classList.toggle("dot", down);
+  tab.setAttribute("aria-label", down ? t("Settings: can't reach the server") : t("Settings"));
+}
+if (typeof window !== "undefined") window.addEventListener(SYNC_STATUS_EVENT, () => syncDot());
 
 type Body = (Node | string | null | false)[];
 

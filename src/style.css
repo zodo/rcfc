@@ -607,6 +607,22 @@ header.top.sub .back svg {
   box-shadow: 0 -1px 3px rgb(var(--shadow) / 0.14);
   z-index: 5;
 }
+/* Settings: the server can't be reached (src/app.ts syncDot) */
+.nav-item.dot::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 7px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--again);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.sync-down b {
+  color: var(--danger-ink);
+  font-weight: 700;
+}
 .nav-item {
   flex: 1;
   max-width: 120px;

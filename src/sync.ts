@@ -15,7 +15,22 @@ export interface SyncStatus {
   /** ms epoch of the last complete push + pull. */
   lastOk?: number;
   error?: string;
+  /** Syncs failed in a row, and since when (ms epoch); cleared by one that goes through. */
+  fails?: number;
+  failingSince?: number;
 }
+
+/**
+ * The server can't be reached for now: no internet, or a network that blocks it (Spanish
+ * ISPs block Cloudflare's addresses during football matches, with internet still on, so
+ * `navigator.onLine` says nothing there). Two failed syncs in a row, so a blip shows nothing.
+ */
+export function cantReach(st: SyncStatus): boolean {
+  return (st.fails ?? 0) >= 2 || (st.fails !== undefined && typeof navigator !== "undefined" && navigator.onLine === false);
+}
+
+/** Fired on window whenever the sync status changes (the tab bar's dot listens). */
+export const SYNC_STATUS_EVENT = "rcfc-sync-status";
 
 export class Sync {
   status: SyncStatus = { state: "idle" };
@@ -108,23 +123,27 @@ export class Sync {
   private setStatus(s: Partial<SyncStatus>) {
     this.status = { ...this.status, ...s };
     this.onStatus(this.status);
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(SYNC_STATUS_EVENT));
+  }
+  private failed(s: Partial<SyncStatus>) {
+    this.setStatus({ ...s, fails: (this.status.fails ?? 0) + 1, failingSince: this.status.failingSince ?? Date.now() });
   }
 
   private async once(): Promise<void> {
-    if (navigator.onLine === false) return this.setStatus({ state: "offline" });
+    if (navigator.onLine === false) return this.failed({ state: "offline" });
     this.setStatus({ state: "syncing", error: undefined });
     try {
       await this.push();
       const { added, replay } = await this.pull();
       const lastOk = Date.now();
       await this.store.setMeta("sync_last_ok", lastOk);
-      this.setStatus({ state: "idle", lastOk });
+      this.setStatus({ state: "idle", lastOk, fails: undefined, failingSince: undefined });
       if (replay) this.onReplay();
       else if (added) this.onPulled();
       this.onSynced();
     } catch (e) {
       const offline = e instanceof TypeError; // fetch network failure
-      this.setStatus({ state: offline ? "offline" : "error", error: offline ? undefined : e instanceof Error ? e.message : String(e) });
+      this.failed({ state: offline ? "offline" : "error", error: offline ? undefined : e instanceof Error ? e.message : String(e) });
     }
   }
 

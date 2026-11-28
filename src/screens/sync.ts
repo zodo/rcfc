@@ -2,7 +2,7 @@
 import { renderSVG } from "uqr";
 import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
-import type { SyncStatus } from "../sync";
+import { cantReach, type SyncStatus } from "../sync";
 import { h, toast } from "../ui/h";
 import { t, tn, uiLang } from "../i18n/i18n";
 
@@ -54,14 +54,37 @@ export function askToJoin(code: string): void {
   );
 }
 
+/** A time today as a time, else as a date and time. */
+function when(ms: number): string {
+  const d = new Date(ms);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString(uiLang(), { dateStyle: "medium", timeStyle: "short" });
+}
+
 function syncStatusText(st: SyncStatus): string {
   if (st.state === "syncing") return t("Syncing…");
   if (st.state === "offline") return t("Offline. Changes sync when you're back online.");
   if (st.state === "error") return t("Sync failed: {error}", { error: st.error ?? "" });
   if (!st.lastOk) return t("Not synced yet.");
-  const d = new Date(st.lastOk);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return t("Synced {when}.", { when: sameDay ? d.toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleString(uiLang(), { dateStyle: "medium", timeStyle: "short" }) });
+  return t("Synced {when}.", { when: when(st.lastOk) });
+}
+
+/** The status in Settings: while the server can't be reached (the tab bar's dot), since when, that nothing is lost, and what can help. */
+function paintStatus(el: HTMLElement, st: SyncStatus): void {
+  if (!cantReach(st)) {
+    el.className = "muted small";
+    el.replaceChildren(syncStatusText(st));
+    return;
+  }
+  const since = when(st.failingSince ?? Date.now());
+  const noInternet = navigator.onLine === false;
+  el.className = "small sync-down";
+  el.replaceChildren(
+    h("b", {}, noInternet ? t("No internet since {when}.", { when: since }) : t("Can't reach the server since {when}.", { when: since })),
+    " ",
+    h("span", { class: "muted" }, noInternet ? t("Your words are saved on this phone and sync when it's back.") : t("Your words are saved on this phone and sync when it's back. If you have internet, your network may be blocking it: mobile data or a VPN can help.")),
+  );
 }
 
 let joinAsked = false;
@@ -74,9 +97,10 @@ export function joinNext(): void {
 export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLElement } {
   const { sync } = app;
   const link = pairingLink(location.origin, sync.code);
-  const status = h("p", { class: "muted small" }, syncStatusText(sync.status));
+  const status = h("p", { class: "muted small" });
+  paintStatus(status, sync.status);
   sync.onStatus = (st) => {
-    if (status.isConnected) status.textContent = syncStatusText(st);
+    if (status.isConnected) paintStatus(status, st);
   };
   const qr = h("div", { class: "qr", role: "img", "aria-label": t("QR code of the pairing link") });
   qr.innerHTML = renderSVG(link, { pixelSize: 4 });

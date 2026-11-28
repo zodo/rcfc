@@ -462,6 +462,17 @@ async function run(s: Browser, url: string) {
   await s.until("sync code", `/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(document.querySelector(".sync-code")?.textContent ?? "")`);
   await s.click("button", "Sync now");
   await s.until("synced", `document.body.textContent.includes("Synced ")`, 20_000);
+  log("a network that blocks the server (internet on, every request fails): a dot on Settings after two failed syncs, gone once one goes through");
+  await s.js(`window.__fetch = window.fetch; window.fetch = (u, i) => String(u).includes("/api/sync/") ? Promise.reject(new TypeError("Failed to fetch")) : window.__fetch(u, i);`);
+  await s.click("button", "Sync now");
+  await s.js(`await new Promise((r) => setTimeout(r, 300));`);
+  if (await s.js<boolean>(`return !!document.querySelector('.nav-item[data-tab="settings"].dot');`)) throw new Error("a dot after one failed sync");
+  await s.click("button", "Sync now");
+  await s.until("the dot, and why in Settings", `document.querySelector('.nav-item[data-tab="settings"].dot') && document.querySelector(".sync-down")?.textContent.includes("Can't reach the server since")`);
+  await shot(s, "settings-cant-reach");
+  await s.js(`window.fetch = window.__fetch;`);
+  await s.click("button", "Sync now");
+  await s.until("dot gone once synced", `!document.querySelector(".nav-item.dot") && document.body.textContent.includes("Synced ")`, 20_000);
   log("a pairing link to another account asks first, over Settings; keeping my words keeps the code");
   const own = await s.js<string>(`return document.querySelector(".sync-code").textContent;`);
   await s.go(`${url}/#k=QQQQRRRRSSSSTTTT`);
