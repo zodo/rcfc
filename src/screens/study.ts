@@ -37,7 +37,7 @@ import { relight } from "../ui/light";
 import { haptic, seeded } from "../ui/paper";
 import { cutout, livePicture } from "../ui/picture";
 import { cardShadow } from "../ui/shadow";
-import { finePrint, zoomed, zoomInto } from "../ui/fineprint";
+import { notesOpen, openNotes } from "../ui/notes";
 import { EDGE, Turn } from "../ui/turn";
 import { languages, lastLanguage, rememberLanguage } from "./languages";
 import { t, tn } from "../i18n/i18n";
@@ -176,9 +176,7 @@ function faces(card: Card, note: Note, picTilt: "l" | "r", covered = false): Fac
   ];
   const up = forward ? target : known;
   up.find((e) => e?.classList.contains("face"))!.classList.add("prompt");
-  // The word's notes are tiny print on the answer side, whichever side that is (not physical:
-  // on the question side they could give the answer away).
-  const answer = h("div", { class: "answer hidden" }, ...(forward ? known : target), finePrint(note));
+  const answer = h("div", { class: "answer hidden" }, ...(forward ? known : target));
   const side = (geom: "front" | "back", lng: "target" | "known") => `side ${geom} ${lng}`;
   const front = h("div", { class: side("front", forward ? "target" : "known") }, ...up, h("div", { class: "shade" }));
   const back = h("div", { class: side("back", forward ? "known" : "target") }, answer, h("div", { class: "shade" }));
@@ -537,6 +535,8 @@ class Table {
       share: h("div", { class: "secondary pocket share" }, marks(16), h("span", {}, t("Share with AI"))),
     };
     const pockets = h("div", { class: "pockets", "aria-hidden": "true" }, pocketEls.edit, pocketEls.notes, pocketEls.share);
+    /** The pockets in: their tops peek out at the bottom of the screen. */
+    const putPockets = () => this.controls.replaceChildren(ratings, pockets);
     const reveal = h("button", { class: "secondary wide big", onclick: () => doReveal() }, t("Show answer"));
     const ratings = h("div", { class: "ratings two" }, h("button", { class: "rate r1", onclick: () => answer(-1) }, t("Again")), h("button", { class: "rate r3", onclick: () => answer(1) }, t("Got it")));
     this.controls.replaceChildren(reveal);
@@ -560,7 +560,7 @@ class Table {
       angle = side * 180;
       el.classList.add("turning");
       turn.to(angle, { done: () => (el.classList.add("noted"), settled()) });
-      this.controls.replaceChildren(ratings, pockets);
+      putPockets();
       if (!f.forward) this.sayUp?.(); // the word side just came up
     };
 
@@ -606,46 +606,106 @@ class Table {
       body.spring({ x, y, r, lift: 0 }, { k: 380, c: 22, onFrame: () => ink(body.x - x, body.y - y) });
     };
 
-    /** The notes' tiny print on the side lying up, if they are there. */
-    const upFine = () => ((Math.round(angle / 180) % 2 === 0 ? f.front : f.back).querySelector<HTMLElement>(".fine:not(.empty)"));
-    /** Pulled down far enough, the card is over the pockets until pulled back up; sideways then picks one. */
+    /*
+     * Pulled down past POCKET_IN of its height (and more down than sideways), the card is
+     * carried to the pockets: it shrinks once to a pocket's width and snaps into the one the
+     * finger points at (left, straight down, right of where it was picked up), hanging half
+     * inside it. Sideways it hops between them; pulled back up past POCKET_OUT it grows back
+     * into the finger. Before that the pockets rise with the pull, from their tops peeking out
+     * at the bottom. While over the pockets the card's pose is a WAAPI animation (transform
+     * only, a scale set once per move, never per frame): the finger only picks.
+     */
+    const POCKET_IN = 0.14, POCKET_OUT = 0.08, POCKET_SIDE = 0.16;
     let pocketing = false;
     let inPocket: Pocket | null = null;
-    const pickPocket = (p: Pocket | null) => {
+    let pose: Animation | null = null;
+    const paperOf = (): "cream" | "white" => (f.forward ? "cream" : "white");
+    /** The card's transform hanging in pocket `p` (sunk: all the way in). */
+    const inPose = (p: Pocket, sunk = false) => {
+      const pk = pocketEls[p];
+      const c = this.controls.getBoundingClientRect(), pb = this.pile.getBoundingClientRect();
+      const k = (pocketEls.edit.offsetWidth * 0.92) / body.w;
+      // Where the pockets stand up: in place of the buttons (style.css .pockets --up), the hot one 8px higher.
+      const top = c.bottom - 22 - pockets.offsetHeight + pk.offsetTop - 8;
+      const x = c.left + pockets.offsetLeft + pk.offsetLeft + pk.offsetWidth / 2 - (pb.left + pb.width / 2);
+      const y = top - (sunk ? -0.55 : 0.2) * k * body.h - (pb.top + pb.height / 2);
+      const r = p === "edit" ? -7 : p === "share" ? 7 : body.home.r * 0.5;
+      return `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${r}deg) scale(${k.toFixed(3)})`;
+    };
+    /** Move the card's pose to `to`, from wherever it is now (mid-move too). */
+    const poseTo = (to: string, opt: KeyframeAnimationOptions, done?: () => void) => {
+      const from = pose ? getComputedStyle(el).transform : body.css();
+      pose?.cancel();
+      const a = el.animate([{ transform: from }, { transform: to }], { ...opt, fill: "forwards" });
+      pose = a;
+      if (done) a.onfinish = done;
+    };
+    /** Off the pockets' animation: the card is where Body puts it. */
+    const unpose = () => {
+      pose?.cancel();
+      pose = null;
+      body.render();
+    };
+    const pickPocket = (p: Pocket) => {
       if (p === inPocket) return;
       inPocket = p;
       for (const [k, e] of Object.entries(pocketEls)) e.classList.toggle("hot", k === p);
-      if (p) haptic("tick");
+      haptic("tick");
+      poseTo(inPose(p), { duration: 240, easing: "cubic-bezier(.3,1.3,.5,1)" });
     };
-    const setPocketing = (on: boolean) => {
-      if (on === pocketing) return;
-      pocketing = on;
-      pocketEls.notes.classList.toggle("off", on && !upFine());
-      this.controls.classList.toggle("pocketing", on);
-      if (!on) pickPocket(null);
+    /** The pockets rising with a pull (0..1 of the way), before the card is carried there. */
+    const rise = (p: number | null) => {
+      const ratingsEl = ratings as HTMLElement;
+      if (p === null) {
+        this.controls.classList.remove("pulling");
+        pockets.style.transform = ratingsEl.style.opacity = ratingsEl.style.transform = "";
+        return;
+      }
+      this.controls.classList.add("pulling");
+      pockets.style.transform = `translateY(calc(var(--up) * ${p.toFixed(3)}))`;
+      ratingsEl.style.opacity = String(1 - p);
+      ratingsEl.style.transform = `translateY(${(p * 26).toFixed(1)}px)`;
     };
-    const pocketFollow = () => {
-      const x = body.x - body.home.x, y = body.y - body.home.y;
-      if (!pocketing && y > body.h * 0.12 && y > Math.abs(x)) setPocketing(true);
-      else if (pocketing && y < body.h * 0.06) setPocketing(false);
-      if (pocketing) pickPocket(x < -body.w * 0.2 ? "edit" : x > body.w * 0.2 ? "share" : "notes");
+    const enterPockets = () => {
+      pocketing = true;
+      rise(null);
+      body.stop();
+      this.controls.classList.add("pocketing");
+    };
+    /** Pulled back up: the card grows back into the finger. */
+    const leavePockets = () => {
+      pocketing = false;
+      inPocket = null;
+      for (const e of Object.values(pocketEls)) e.classList.remove("hot");
+      this.controls.classList.remove("pocketing");
+      poseTo(body.css(), { duration: 180, easing: "cubic-bezier(.2,.8,.3,1)" }, unpose);
+    };
+    /** Following the finger: (dx, dy) from where it was picked up. */
+    const pocketFollow = (dx: number, dy: number) => {
+      if (!pocketing) {
+        if (dy > 0 && dy > Math.abs(dx)) {
+          if (dy > body.h * POCKET_IN) enterPockets();
+          else rise(dy / (body.h * POCKET_IN));
+        } else rise(null);
+      } else if (dy < body.h * POCKET_OUT) leavePockets();
+      if (pocketing) pickPocket(dx < -body.w * POCKET_SIDE ? "edit" : dx > body.w * POCKET_SIDE ? "share" : "notes");
+    };
+    /** Back home at full size (behind a page, or coming back out of a pocket). */
+    const comeBack = (animate: boolean) => {
+      this.controls.classList.remove("pocketing");
+      for (const e of Object.values(pocketEls)) e.classList.remove("hot");
+      inPocket = null;
+      body.stop();
+      body.unpivot();
+      Object.assign(body, body.home, { lift: 0 });
+      if (animate) poseTo(body.css(), { duration: 360, easing: "cubic-bezier(.2,.9,.3,1.1)" }, unpose);
+      else unpose();
     };
     /** Both faces to the user's own chat: the share sheet, else the clipboard. Called in the gesture itself (iOS shares only then). */
     const share = () => {
       const text = shareText(note);
       if (typeof navigator.share === "function") navigator.share({ text }).catch(() => {}); // closed without sharing
       else navigator.clipboard?.writeText(text).then(() => toast(t("Copied")), () => {});
-    };
-    const notes = () => {
-      const fine = upFine();
-      if (!fine || busy) return false;
-      // Back in its spot first, so the zoom aims at where the print rests.
-      body.stop();
-      body.unpivot();
-      Object.assign(body, body.home, { lift: 0 });
-      body.render();
-      zoomInto(fine, body.home.r);
-      return true;
     };
     const edit = () => {
       if (busy) return;
@@ -654,21 +714,20 @@ class Table {
       s.keepTurned(card.id, performance.now() - shownAt);
       go.edit(note.id);
     };
-    /** Let go over a pocket. */
+    /** Let go over a pocket: the card sinks into it, and its pocket does its thing. */
     const drop = (p: Pocket) => {
       threw(POCKETS_NOTE);
+      pocketing = false;
+      const sink = (done: () => void) => poseTo(inPose(p, true), { duration: 200, easing: "cubic-bezier(.5,0,.9,.6)" }, done);
       if (p === "share") {
         share();
-        settle();
+        sink(() => setTimeout(() => comeBack(true), 120));
       } else if (p === "edit") {
-        // Down into the pocket, out of sight, then the editor.
-        body.spring({ x: body.home.x, y: body.home.y + window.innerHeight, r: body.home.r, lift: 1 }, { k: 260, c: 28 });
-        el.classList.add("leaving");
-        setTimeout(edit, 200);
+        busy = true;
+        sink(() => ((busy = false), edit()));
       } else {
-        const { x, y, r } = body.home;
-        body.unpivot();
-        body.spring({ x, y, r, lift: 0 }, { k: 900, c: 60, done: () => void notes() });
+        openNotes(note, paperOf());
+        sink(() => setTimeout(() => comeBack(false), 150)); // under the page by now
       }
     };
 
@@ -778,9 +837,10 @@ class Table {
       down.queued = true;
       requestAnimationFrame(() => {
         if (!down) return;
+        const d0 = down;
         down.queued = false;
-        if (!body.moving) body.render(); // else the pick-up spring draws it
-        pocketFollow();
+        pocketFollow(e.clientX - d0.x, e.clientY - d0.y);
+        if (!body.moving && !pocketing) body.render(); // else the pick-up spring draws it, or the card is in a pocket
         ink(body.x - body.home.x, body.y - body.home.y);
         // A detent: a light tick the moment letting go would answer.
         const z = zone();
@@ -796,26 +856,14 @@ class Table {
       down = null;
       if (!d.moved && !cancelled) {
         settle();
-        // A tap on the tiny print of the side lying up zooms into it.
-        const fine = revealed ? d.target?.closest<HTMLElement>(".fine:not(.empty)") : null;
-        const up = Math.round(angle / 180) % 2 === 0 ? f.front : f.back;
-        if (fine && up.contains(fine)) {
-          // Back in its spot at once, so the zoom aims at where the print rests.
-          body.stop();
-          body.unpivot();
-          Object.assign(body, body.home, { lift: 0 });
-          body.render();
-          zoomInto(fine, body.home.r);
-        }
-        else if (revealed) turnAgain();
+        if (revealed) turnAgain();
         else doReveal();
         return;
       }
+      rise(null);
       if (pocketing) {
-        const p = inPocket;
-        setPocketing(false);
-        if (!cancelled && p && !(p === "notes" && !upFine())) drop(p);
-        else settle();
+        if (!cancelled && inPocket) drop(inPocket);
+        else comeBack(true);
         return;
       }
       const { vx, vy } = velocity(e);
@@ -838,7 +886,7 @@ class Table {
     el.addEventListener("pointercancel", (e) => end(e, true));
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || zoomed()) return;
+      if (e.target instanceof HTMLInputElement || notesOpen()) return;
       if ((e.key === " " || e.key === "Enter") && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (revealed) turnAgain();
@@ -850,7 +898,7 @@ class Table {
         answer(2);
       } else if (revealed && e.key === "ArrowDown") {
         e.preventDefault();
-        notes();
+        openNotes(note, paperOf());
       } else if (revealed && e.key === "e") edit();
     };
     setKeys(onKey);
@@ -865,7 +913,7 @@ class Table {
       angle = 180;
       turn.set(angle);
       settled();
-      this.controls.replaceChildren(ratings, pockets);
+      putPockets();
       return;
     }
     if (f.forward) this.sayUp(); // a card lying word side up says its word

@@ -41,10 +41,15 @@ export class Body {
     return this.raf !== 0;
   }
 
-  render(): void {
+  /** Its transform where it is now. */
+  css(): string {
     const a = (this.r * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     const tx = this.x + this.px - (this.px * c - this.py * s), ty = this.y + this.py - (this.px * s + this.py * c);
-    this.el.style.transform = `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px) rotate(${this.r.toFixed(3)}deg)`;
+    return `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px) rotate(${this.r.toFixed(3)}deg)`;
+  }
+
+  render(): void {
+    this.el.style.transform = this.css();
     const l = Math.max(0, Math.min(1, this.lift));
     if (l !== this.lastLift) {
       this.lastLift = l;

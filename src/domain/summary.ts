@@ -1,7 +1,7 @@
 // A word's notes: what a good learner's dictionary says about it (forms,
 // how it's used, what not to mix it up with) and a few short sentences using
 // it in everyday situations, written by an LLM for the card's answer side,
-// where they are tiny print to zoom into (src/ui/fineprint.ts). Pure, so the
+// where they open on a page from the Notes pocket (src/ui/notes.ts). Pure, so the
 // Worker (worker/summary.ts), the client and tests share it.
 import { clean, languageName, MAX_FILL_TEXT } from "./fill";
 

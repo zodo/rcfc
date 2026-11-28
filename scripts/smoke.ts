@@ -337,6 +337,8 @@ async function run(s: Browser, url: string) {
   await s.click(".flashcard:not(.leaving) .side.back");
   await s.until("front up again", `/rotateY\\(360/.test(document.querySelector(".flashcard:not(.leaving) .flipper")?.style.transform ?? "")`);
   await s.until("ratings still there", `document.querySelector("button.rate")`);
+  await s.until("the pockets' tops peeking out", `(() => { const p = document.querySelector(".pockets"); return p && !p.getAnimations().length && p.getBoundingClientRect().top < innerHeight; })()`);
+  await shot(s, "study-turned");
   log("pulled down and to the left, the turned card goes into the Edit pocket: the editor; back is the same card, still turned, changed");
   await s.drag(".flashcard:not(.leaving) .side.front", -150, 240, async () => {
     await s.until("the Edit pocket picked", `document.querySelector(".controls.pocketing .pocket.edit.hot")`);
@@ -348,14 +350,16 @@ async function run(s: Browser, url: string) {
   await s.until("hola again, turned", `document.querySelector(".flashcard.turned:not(.leaving) .face.prompt")?.textContent === "hola" && document.querySelector("button.rate")`);
   await s.until("the note on it", `document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden) .memo")?.textContent === "a greeting"`);
   await shot(s, "study-memo");
-  log("the word's notes: pulled straight down into the Notes pocket, the card zooms in onto the whole page at once; back puts the card down");
-  await s.until("notes on the card", `document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden) .fine:not(.empty)")`, 20_000);
-  await s.drag(".flashcard:not(.leaving) .side.back", 0, 220);
+  log("the word's notes: pulled straight down, the card goes into the Notes pocket and the notes' page rises; back puts it down");
+  await s.drag(".flashcard:not(.leaving) .side.back", 0, 220, async () => {
+    await s.until("the Notes pocket picked", `document.querySelector(".controls.pocketing .pocket.notes.hot")`);
+    await shot(s, "study-pocket-notes");
+  });
   await s.until("the page, every line there", `document.querySelector(".sum-view .sum-page")?.textContent.includes("Dev placeholder") && !document.querySelector(".sum-view .sum-page *")?.getAnimations().length`);
   await s.until("examples on the page, the word in bold", `document.querySelector(".sum-view .sum-ex b")`);
   await shot(s, "notes");
   await s.click(".sum-back");
-  await s.until("card down again", `!document.querySelector(".sum-view, .sum-stand") && document.querySelector("button.rate")`);
+  await s.until("card down again", `!document.querySelector(".sum-view") && document.querySelector("button.rate")`);
   await s.click("button.rate", "Got it");
   await s.until("next screen", `!document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden)")`);
   log("a card lying word side up says its word; the example has its own speak button");
