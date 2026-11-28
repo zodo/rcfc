@@ -18,7 +18,7 @@
 // onto the table and studying goes on.
 // The big button goes back to the table (src/screens/home.ts), where the spot
 // keeps the checks; tapping that spot opens this screen again.
-import { app, errorText, fullScreen, go, setKeys } from "../app";
+import { app, errorText, fullScreen, go, hold, setKeys } from "../app";
 import type { Card, Note } from "../domain/collection";
 import type { ReviewPayload } from "../domain/events";
 import { gapped } from "../domain/gap";
@@ -526,13 +526,14 @@ class Table {
     let busy = false;
 
     // Pulled down, the turned card goes into a pocket: they rise in place of the buttons.
-    // The tab between the buttons shows how: the card bounces, and a pencil note says to pull it.
+    // The tab between the buttons raises them to be tapped, and shows the pull: the card bounces
+    // with a pencil note. A touch on the card puts them down, and the pull goes on as usual.
     const icon = (svg: string) => {
       const i = h("span", { class: "pocket-icon" });
       i.innerHTML = svg;
       return i;
     };
-    const pocket = (p: Pocket, ...content: (Node | string)[]) => h("div", { class: `secondary pocket ${p}` }, ...content);
+    const pocket = (p: Pocket, ...content: (Node | string)[]) => h("button", { class: `secondary pocket ${p}`, type: "button", tabindex: "-1", onclick: () => tapped(p) }, ...content);
     const pocketEls: Record<Pocket, HTMLElement> = {
       edit: pocket("edit", icon(ICON_PEN), h("span", {}, t("Edit"))),
       notes: pocket("notes", h("span", {}, t("Notes"))),
@@ -540,7 +541,7 @@ class Table {
     };
     const pockets = h("div", { class: "pockets", "aria-hidden": "true" }, pocketEls.edit, pocketEls.notes, pocketEls.share);
     const putPockets = () => this.controls.replaceChildren(ratings, pockets);
-    const tab = h("button", { class: "secondary pockets-tab", type: "button", "aria-label": t("Notes, edit, share"), title: t("Notes, edit, share"), onclick: () => (haptic("tap"), bounce()) });
+    const tab = h("button", { class: "secondary pockets-tab", type: "button", "aria-label": t("Notes, edit, share"), title: t("Notes, edit, share"), onclick: () => openPockets() });
     tab.innerHTML = ICON_DOWN;
     const reveal = h("button", { class: "secondary wide big", onclick: () => doReveal() }, t("Show answer"));
     const again = h("button", { class: "rate r1", onclick: () => answer(-1) }, t("Again"));
@@ -730,6 +731,42 @@ class Table {
       clearTimeout(hintOff);
       pullHint.classList.remove("show");
     };
+    let unhold: (() => void) | null = null;
+    const openPockets = () => {
+      if (busy || pocketing || unhold) return;
+      haptic("tap");
+      bounce();
+      this.controls.classList.add("pocketing", "open");
+      pockets.removeAttribute("aria-hidden");
+      for (const e of Object.values(pocketEls)) e.removeAttribute("tabindex");
+      unhold = hold(closePockets);
+    };
+    const closePockets = () => {
+      if (!unhold) return;
+      unhold = null;
+      this.controls.classList.remove("open");
+      if (!pocketing) this.controls.classList.remove("pocketing");
+      pockets.setAttribute("aria-hidden", "true");
+      for (const e of Object.values(pocketEls)) e.setAttribute("tabindex", "-1");
+    };
+    const putDown = () => {
+      const release = unhold;
+      closePockets();
+      release?.();
+    };
+    /** A pocket tapped: the card flies into it and sinks in. */
+    const tapped = (p: Pocket) => {
+      if (!unhold || busy) return;
+      if (p === "share") share(); // in the tap itself: iOS shares only then
+      putDown();
+      hideHint();
+      this.controls.classList.add("pocketing");
+      for (const [k, e] of Object.entries(pocketEls)) e.classList.toggle("hot", k === p);
+      inPocket = p;
+      body.stop();
+      body.unpivot();
+      poseTo(inPose(p), { duration: 260, easing: "cubic-bezier(.3,1.1,.5,1)" }, () => drop(p, p === "share"));
+    };
     /** Both faces to the user's own chat: the share sheet, else the clipboard. Called in the gesture itself (iOS shares only then). */
     const share = () => {
       const text = shareText(note);
@@ -744,12 +781,12 @@ class Table {
       go.edit(note.id);
     };
     /** Let go over a pocket: the card sinks into it, and its pocket does its thing. */
-    const drop = (p: Pocket) => {
+    const drop = (p: Pocket, shared = false) => {
       threw(POCKETS_NOTE);
       pocketing = false;
       const sink = (done: () => void) => poseTo(inPose(p, true), { duration: 200, easing: "cubic-bezier(.5,0,.9,.6)" }, done);
       if (p === "share") {
-        share();
+        if (!shared) share();
         sink(() => setTimeout(() => comeBack(true), 120));
       } else if (p === "edit") {
         busy = true;
@@ -826,6 +863,7 @@ class Table {
       return s0 ? { vx: (e.clientX - s0.x) / dt, vy: (e.clientY - s0.y) / dt } : { vx: 0, vy: 0 };
     };
     el.addEventListener("pointerdown", (e) => {
+      putDown(); // raised by the tab: a touch on the card puts them down (a pull raises them again)
       if (busy || (e.target as HTMLElement).closest("button")) return;
       body.grab(e.clientX, e.clientY);
       down = { x: e.clientX, y: e.clientY, bx: body.x, by: body.y, br: body.r, moved: false, queued: false, zone: 0, turning: false, target: e.target as Element };
@@ -916,6 +954,10 @@ class Table {
 
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || notesOpen()) return;
+      if (unhold) {
+        if (e.key === "Escape") putDown();
+        return;
+      }
       if ((e.key === " " || e.key === "Enter") && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (revealed) turnAgain();

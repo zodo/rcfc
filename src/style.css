@@ -1738,7 +1738,8 @@ header.top.sub .back svg {
 /* Pockets a turned card is pulled down into (study.ts): out of sight under the screen's bottom
    edge; a pull raises them (inline, per frame, .pulling) and, once the card is carried there, they
    stand in place of the buttons, over the card, so it hangs behind their front. Notes in the
-   middle, the widest. The tab between the buttons only shows how (study.ts bounce). */
+   middle, the widest. The tab between the buttons raises them too (.open), to be tapped, and
+   shows the pull (study.ts bounce). */
 .controls.pocketing {
   z-index: 3;
 }
@@ -1762,6 +1763,9 @@ header.top.sub .back svg {
   gap: 10px;
   pointer-events: none;
   transition: transform 0.22s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.controls.open .pockets {
+  pointer-events: auto;
 }
 .controls.pulling .pockets,
 .controls.pulling .ratings {
@@ -1798,7 +1802,7 @@ header.top.sub .back svg {
 .pocket.share.hot {
   transform: translateY(-8px) rotate(1deg);
 }
-.controls.pocketing .pocket:not(.hot) {
+.controls.pocketing:not(.open) .pocket:not(.hot) {
   color: #8f978f;
 }
 .pocket-icon {
