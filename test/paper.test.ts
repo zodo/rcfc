@@ -93,7 +93,7 @@ describe("liftPieces", () => {
     expect(Math.min(...w.slice(0, 3))).toBeGreaterThan(220);
   });
 
-  it("lifts a gap cut in a light piece (shadow and white paper inside), and the grey line at a piece's edge", () => {
+  it("keeps a white gap enclosed by a piece, and lifts the grey line at a piece's outer edge", () => {
     const px = new Uint8ClampedArray(W * H * 4);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
@@ -105,9 +105,10 @@ describe("liftPieces", () => {
         px.set([...c, 255], (y * W + x) * 4);
       }
     liftPieces(px, W, H, 1);
-    expect(rgba(px, 100, 64)[3]).toBe(0); // the gap's white paper
-    expect(rgba(px, 83, 64).slice(0, 3)).toEqual([0, 0, 0]); // its shadow, black
-    expect(rgba(px, 39, 64).slice(0, 3)).toEqual([0, 0, 0]); // the edge line: shadow, not a pale rim
+    expect(rgba(px, 100, 64)[3]).toBe(255); // enclosed white stays (it may be a white piece)
+    // the edge line reads as shadow, not a pale rim: over a black card at most half as bright as it was
+    const [er, , , ea] = rgba(px, 39, 64);
+    expect((er * ea) / 255).toBeLessThan(190 / 2);
     expect(rgba(px, 60, 64)).toEqual([212, 176, 72, 255]); // the piece
   });
 });

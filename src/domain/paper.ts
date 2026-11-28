@@ -391,31 +391,19 @@ export function flattenPaper(px: Uint8ClampedArray, w: number, h: number): boole
 // white ones too (a bus, a clock face), dimmed by LAMP so it doesn't glare.
 //
 // Background = light, unsaturated paper (after flattenPaper pure white or a
-// soft shadow) connected to the border, plus enclosed patches of it that hold
-// a drawn shadow (a gap between an arm and a body; a white piece is lit evenly).
+// soft shadow) connected to the border.
 // On a piece's outer edge (EDGE_PX) grey pixels are unmixed too.
 
 /** Background after flattening: light and unsaturated (JPEG noise included). */
-const LIFT_MIN = 150;
+const LIFT_MIN = 100;
 const LIFT_SAT = 16;
-/**
- * An enclosed light patch is background (a gap cut in a piece) when it holds a drawn
- * shadow (this share darker than HOLE_SHADE), real white paper (this share at least
- * HOLE_WHITE), and what rings it is light: the gap's own piece's cut edge. A white
- * piece is outlined darker (or lit evenly), a grey piece has no white paper. Tuned on
- * 9 pictures: picks the gaps beside an arm, keeps a bus, clock faces, eyes, an IV stand.
- */
-const HOLE_SHADED = 0.2;
-const HOLE_SHADE = 236;
-const HOLE_PURE = 0.3;
-const HOLE_WHITE = 250;
-const HOLE_RING = 195;
-const HOLE_MIN_PX = 40;
 /** Piece pixels this close to the background (px) are their edge: greys there are unmixed, colours kept. */
 const EDGE_PX = 3;
 /** In the edge, saturation (max - min) from which a pixel is starting to be / is fully the piece's colour. */
 const EDGE_SAT_FROM = 12;
 const EDGE_SAT_TO = 40;
+/** Box passes softening the edge. */
+const SOFT_PASSES = 1;
 /** Pieces under a dim lamp. */
 export const LAMP = 0.86;
 
@@ -428,40 +416,21 @@ export function liftPieces(px: Uint8ClampedArray, w: number, h: number, lamp = L
     const mn = Math.min(r, g, b);
     light[i] = mn >= LIFT_MIN && Math.max(r, g, b) - mn <= LIFT_SAT ? 1 : 0;
   }
-  // light patches, each flooded once: the one(s) touching the border are background,
-  // an enclosed one is when enough of it is shadow
+  // the light paper connected to the border (gaps enclosed by pieces stay: a white
+  // patch inside the pieces is as likely a white piece)
   const bg = new Uint8Array(n);
-  const seen = new Uint8Array(n);
   const stack: number[] = [];
-  const patch: number[] = [];
-  for (let start = 0; start < n; start++) {
-    if (seen[start] || !light[start]) continue;
-    patch.length = 0;
-    let border = false, shaded = 0, pure = 0, ring = 0, ringN = 0;
-    stack.push(start);
-    seen[start] = 1;
-    while (stack.length) {
-      const i = stack.pop()!;
-      patch.push(i);
-      const x = i % w, y = (i - x) / w;
-      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) border = true;
-      const v = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
-      if (v < HOLE_SHADE) shaded++;
-      if (v >= HOLE_WHITE) pure++;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
-        if (j < 0) continue;
-        if (!light[j]) {
-          ring += Math.min(px[j * 4], px[j * 4 + 1], px[j * 4 + 2]);
-          ringN++;
-        } else if (!seen[j]) {
-          seen[j] = 1;
-          stack.push(j);
-        }
-      }
-    }
-    const m = patch.length;
-    const gap = m >= HOLE_MIN_PX && shaded >= m * HOLE_SHADED && pure >= m * HOLE_PURE && ringN > 0 && ring / ringN >= HOLE_RING;
-    if (border || gap) for (const i of patch) bg[i] = 1;
+  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (bg[i] || !light[i]) continue;
+    bg[i] = 1;
+    const x = i % w;
+    if (x > 0) stack.push(i - 1);
+    if (x < w - 1) stack.push(i + 1);
+    if (i >= w) stack.push(i - w);
+    if (i < n - w) stack.push(i + w);
   }
   // distance from the background, up to EDGE_PX + 1 (chessboard)
   const dist = new Uint8Array(n).fill(EDGE_PX + 1);
@@ -483,6 +452,38 @@ export function liftPieces(px: Uint8ClampedArray, w: number, h: number, lamp = L
           }
         }
       }
+  // how much of each pixel is the piece's own colour: 0 background, 1 inside a piece,
+  // on its edge by saturation; softened so the cut isn't stepped
+  let tt = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    tt[i] = dist[i] === 0 ? 0 : dist[i] > EDGE_PX ? 1 : Math.min(1, Math.max(0, (sat - EDGE_SAT_FROM) / (EDGE_SAT_TO - EDGE_SAT_FROM)));
+  }
+  for (let pass = 0; pass < SOFT_PASSES; pass++) {
+    const o = new Float32Array(n);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (dist[i] > EDGE_PX + 1) {
+          o[i] = 1;
+          continue;
+        }
+        let sum = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= w) continue;
+            sum += tt[yy * w + xx];
+            c++;
+          }
+        }
+        o[i] = sum / c;
+      }
+    tt = o;
+  }
   for (let i = 0, p = 0; i < n; i++, p += 4) {
     const r = px[p], g = px[p + 1], b = px[p + 2];
     // unmixed: the colour laid over white, and how much of it
@@ -491,8 +492,7 @@ export function liftPieces(px: Uint8ClampedArray, w: number, h: number, lamp = L
     // background unmixed, inside a piece opaque; on its edge the grey line where the photo's
     // piece meets the paper is unmixed (lighter than the black card, it would draw a pale rim),
     // its colour kept
-    const sat = Math.max(r, g, b) - Math.min(r, g, b);
-    const t = dist[i] === 0 ? 0 : dist[i] > EDGE_PX ? 1 : Math.min(1, Math.max(0, (sat - EDGE_SAT_FROM) / (EDGE_SAT_TO - EDGE_SAT_FROM)));
+    const t = tt[i];
     const A = a + (1 - a) * t;
     const f = A > 0 ? lamp / A : 0;
     px[p] = (a * ur * (1 - t) + r * t) * f;
@@ -501,3 +501,4 @@ export function liftPieces(px: Uint8ClampedArray, w: number, h: number, lamp = L
     px[p + 3] = Math.round(A * 255);
   }
 }
+
