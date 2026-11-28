@@ -157,6 +157,12 @@ describe("readImport: more than the prompt asks for", () => {
     expect(langCode("Klingon")).toBeUndefined();
   });
 
+  it("reads Slovak and any other ISO 639-1 language", () => {
+    for (const [raw, code] of [["sk", "sk"], ["sk-SK", "sk"], ["slk", "sk"], ["Slovak", "sk"], ["slovenčina", "sk"], ["словацкий", "sk"], ["nb", "no"], ["Norwegian", "no"], ["fil", "tl"], ["Yoruba", "yo"], ["yo", "yo"], ["Esperanto", "eo"]] as const) expect(langCode(raw)).toBe(code);
+    expect(langCode("xx")).toBeUndefined();
+    expect(fileLang("duo_cards_sk_export.csv")).toBe("sk");
+  });
+
   it("reads progress in many words", () => {
     for (const s of ["known", "Mastered", "yes", "TRUE", "1", "✓", "Fully grown", "4/4", "Strength: 4/4", "100%", "да", "sí"]) expect(readStatus(s)).toBe("known");
     for (const s of ["learning", "In progress", "seen", "young", "Watering", "2/4", "40%"]) expect(readStatus(s)).toBe("learning");

@@ -4,14 +4,15 @@
 // the user uses most, else the usual one. Ukrainian is told from Russian by its
 // own letters (і ї є ґ). Within one script (English or Spanish) it never guesses.
 
-type Script = "Latn" | "Cyrl" | "Grek" | "Arab" | "Hebr" | "Hang" | "Kana" | "Hani";
+type Script = "Latn" | "Cyrl" | "Grek" | "Arab" | "Hebr" | "Hang" | "Kana" | "Hani" | "Armn" | "Geor" | "Thai" | "Deva" | "Beng" | "Taml" | "Ethi";
 
 const SCRIPT_OF: Record<string, Script> = {
-  ru: "Cyrl", uk: "Cyrl", bg: "Cyrl", sr: "Cyrl", be: "Cyrl", kk: "Cyrl", mk: "Cyrl",
-  el: "Grek", ar: "Arab", fa: "Arab", he: "Hebr", ko: "Hang", ja: "Kana", zh: "Hani",
+  ru: "Cyrl", uk: "Cyrl", bg: "Cyrl", sr: "Cyrl", be: "Cyrl", kk: "Cyrl", mk: "Cyrl", mn: "Cyrl",
+  el: "Grek", ar: "Arab", fa: "Arab", ur: "Arab", ps: "Arab", he: "Hebr", yi: "Hebr", ko: "Hang", ja: "Kana", zh: "Hani",
+  hy: "Armn", ka: "Geor", th: "Thai", hi: "Deva", mr: "Deva", ne: "Deva", bn: "Beng", ta: "Taml", am: "Ethi",
 };
 /** The usual language of a script, when the user uses none written in it. */
-const USUAL: Record<Script, string> = { Latn: "en", Cyrl: "ru", Grek: "el", Arab: "ar", Hebr: "he", Hang: "ko", Kana: "ja", Hani: "zh" };
+const USUAL: Record<Script, string> = { Latn: "en", Cyrl: "ru", Grek: "el", Arab: "ar", Hebr: "he", Hang: "ko", Kana: "ja", Hani: "zh", Armn: "hy", Geor: "ka", Thai: "th", Deva: "hi", Beng: "bn", Taml: "ta", Ethi: "am" };
 
 const TESTS: [Script, RegExp][] = [
   ["Kana", /[\p{Script=Hiragana}\p{Script=Katakana}]/u], // before Han: Japanese mixes kanji in
@@ -21,6 +22,13 @@ const TESTS: [Script, RegExp][] = [
   ["Grek", /\p{Script=Greek}/u],
   ["Arab", /\p{Script=Arabic}/u],
   ["Hebr", /\p{Script=Hebrew}/u],
+  ["Armn", /\p{Script=Armenian}/u],
+  ["Geor", /\p{Script=Georgian}/u],
+  ["Thai", /\p{Script=Thai}/u],
+  ["Deva", /\p{Script=Devanagari}/u],
+  ["Beng", /\p{Script=Bengali}/u],
+  ["Taml", /\p{Script=Tamil}/u],
+  ["Ethi", /\p{Script=Ethiopic}/u],
   ["Latn", /\p{Script=Latin}/u],
 ];
 

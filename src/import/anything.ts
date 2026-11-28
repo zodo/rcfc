@@ -11,6 +11,7 @@ import { parseCsv, CsvError } from "./csv";
 import type { AppEvent, LangPair, NoteCreated, NoteEdited, NoteFields } from "../domain/events";
 import type { Collection, EventFactory } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
+import { baseLang, isLang, LANGS, MORE } from "../domain/langs";
 
 export type WordStatus = "new" | "learning" | "known";
 
@@ -48,8 +49,8 @@ export interface ReadResult {
   noTable: boolean;
 }
 
-/** The studied languages the app knows (src/ui/h.ts LANGS), kept here so this module stays DOM-free. */
-export const IMPORT_LANGS = ["es", "en", "ru", "uk", "de", "fr", "it", "pt", "pl", "nl", "tr", "ja", "zh", "ko", "ar", "he", "sv", "cs"];
+/** The offered languages (`src/domain/langs.ts`); any other ISO 639-1 code is read too. */
+export const IMPORT_LANGS = LANGS;
 
 // ---------------------------------------------------------------- columns
 
@@ -116,30 +117,35 @@ function mapHeader(cells: string[]): Header | undefined {
 
 // ---------------------------------------------------------------- languages
 
-/** ISO 639-2 and common country-style codes people write instead. */
-const CODE_ALIASES: Record<string, string> = {
-  spa: "es", eng: "en", rus: "ru", ukr: "uk", ua: "uk", deu: "de", ger: "de", fra: "fr", fre: "fr", ita: "it", por: "pt", pol: "pl",
-  nld: "nl", dut: "nl", tur: "tr", jpn: "ja", jp: "ja", zho: "zh", chi: "zh", cn: "zh", kor: "ko", kr: "ko", ara: "ar", heb: "he", iw: "he",
-  swe: "sv", se: "sv", ces: "cs", cze: "cs", cz: "cs",
-};
-
 let names: Map<string, string> | undefined;
 /** Language names in every language the app has ("Spanish", "español", "испанский" → es). */
 function languageNames(): Map<string, string> {
   if (names) return names;
   names = new Map();
-  for (const display of IMPORT_LANGS) {
+  const of = (display: string, code: string) => {
+    try {
+      const n = new Intl.DisplayNames([display], { type: "language" }).of(code);
+      if (n && n !== code) names!.set(squash(n), code);
+    } catch {
+      /* no names for this language */
+    }
+  };
+  // The offered languages last, so a name two codes share means one of them.
+  const codes = [...MORE, ...IMPORT_LANGS];
+  // Every language's name in the most used ones (English first), then in itself ("slovenčina").
+  for (const display of IMPORT_LANGS.slice(0, 18)) {
     let dn: Intl.DisplayNames;
     try {
       dn = new Intl.DisplayNames([display], { type: "language" });
     } catch {
       continue;
     }
-    for (const code of IMPORT_LANGS) {
+    for (const code of codes) {
       const n = dn.of(code);
-      if (n) names.set(squash(n), code);
+      if (n && n !== code) names.set(squash(n), code);
     }
   }
+  for (const code of codes) of(code, code);
   return names;
 }
 
@@ -147,9 +153,8 @@ function languageNames(): Map<string, string> {
 export function langCode(raw: string): string | undefined {
   const s = raw.trim();
   if (!s) return undefined;
-  const base = s.toLowerCase().split(/[-_\s(]/)[0];
-  if (IMPORT_LANGS.includes(base)) return base;
-  if (CODE_ALIASES[base]) return CODE_ALIASES[base];
+  const word = s.toLowerCase().split(/[-_\s(]/)[0];
+  if (word.length <= 3 && isLang(word)) return baseLang(word);
   return languageNames().get(squash(s)) ?? languageNames().get(squash(s.replace(/\(.*\)/, "")));
 }
 
@@ -568,6 +573,24 @@ const LAST_LINE: Record<string, string> = {
   he: "הנה הייצוא שלי, או מה שאני רוצה ללמוד:",
   sv: "Här är min export, eller det jag vill lära mig:",
   cs: "Tady je můj export, nebo co se chci naučit:",
+  sk: "Tu je môj export alebo to, čo sa chcem naučiť:",
+  fi: "Tässä on vientini tai se, mitä haluan oppia:",
+  da: "Her er min eksport, eller det jeg gerne vil lære:",
+  no: "Her er eksporten min, eller det jeg vil lære:",
+  el: "Εδώ είναι η εξαγωγή μου ή αυτό που θέλω να μάθω:",
+  hu: "Itt az exportom, vagy amit meg szeretnék tanulni:",
+  ro: "Iată exportul meu sau ce vreau să învăț:",
+  bg: "Ето моя експорт или това, което искам да науча:",
+  hr: "Evo mog izvoza ili onoga što želim naučiti:",
+  lt: "Štai mano eksportas arba tai, ko noriu išmokti:",
+  lv: "Šeit ir mans eksports vai tas, ko vēlos iemācīties:",
+  et: "Siin on minu eksport või see, mida tahan õppida:",
+  ca: "Aquí tens la meva exportació, o el que vull aprendre:",
+  hi: "यह मेरा एक्सपोर्ट है, या जो मैं सीखना चाहता हूँ:",
+  vi: "Đây là tệp xuất của tôi, hoặc những gì tôi muốn học:",
+  id: "Ini ekspor saya, atau apa yang ingin saya pelajari:",
+  th: "นี่คือไฟล์ส่งออกของฉัน หรือสิ่งที่ฉันอยากเรียน:",
+  fa: "این فایل خروجی من است، یا چیزی که می‌خواهم یاد بگیرم:",
 };
 
 export const IMPORT_HEADER = "id,word,translation,example,lang,to,note,translation_note,picture,stickers,status";

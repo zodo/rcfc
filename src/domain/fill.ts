@@ -6,6 +6,10 @@
 //
 // The side typed into says which side the text is on, so nothing is detected.
 
+import { languageName } from "./langs";
+
+export { languageName };
+
 export const FILL_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 /** Bump when the prompt or the reply's shape changes: cached replies are keyed by it. */
 export const FILL_VERSION = 3;
@@ -40,37 +44,6 @@ export interface Fill {
   suggest?: string;
 }
 
-const NAMES: Record<string, string> = {
-  es: "Spanish",
-  en: "English",
-  ru: "Russian",
-  uk: "Ukrainian",
-  de: "German",
-  fr: "French",
-  it: "Italian",
-  pt: "Portuguese",
-  pl: "Polish",
-  nl: "Dutch",
-  tr: "Turkish",
-  ja: "Japanese",
-  zh: "Chinese",
-  ko: "Korean",
-  ar: "Arabic",
-  he: "Hebrew",
-  sv: "Swedish",
-  cs: "Czech",
-};
-
-export function languageName(code: string): string {
-  const base = code.toLowerCase().split("-")[0];
-  if (NAMES[base]) return NAMES[base];
-  try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
 /** Definite articles of languages whose nouns are learned with one. */
 const ARTICLES: Record<string, string> = {
   es: "el, la, los, las",
@@ -79,6 +52,9 @@ const ARTICLES: Record<string, string> = {
   pt: "o, a, os, as",
   de: "der, die, das",
   nl: "de, het",
+  ca: "el, la, l', els, les",
+  gl: "o, a, os, as",
+  el: "ο, η, το, οι, τα",
 };
 
 export const clean = (s: string | undefined): string => (s ?? "").normalize("NFC").replace(/\s+/g, " ").trim();

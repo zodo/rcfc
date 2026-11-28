@@ -22,7 +22,8 @@ import {
   type ReadResult,
 } from "../import/anything";
 import { refreshStatuses, statusById } from "../statuses";
-import { h, LANGS, langName, langSelect, slip, toast } from "../ui/h";
+import { baseLang, isLang } from "../domain/langs";
+import { h, langName, langSelect, slip, toast } from "../ui/h";
 import { marks } from "../ui/marks";
 import { deckFor, languages, lastLanguage, rememberLanguage, rememberTranslation, setOpenChip, translationFor } from "./languages";
 
@@ -35,7 +36,7 @@ function spokenLanguage(): string {
   const top = [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
   if (top) return top;
   const nav = typeof navigator !== "undefined" ? navigator.language?.split("-")[0]?.toLowerCase() : undefined;
-  return nav && LANGS.includes(nav) ? nav : "en";
+  return nav && isLang(nav) ? baseLang(nav) : "en";
 }
 
 function prompt(words: boolean): string {

@@ -13,6 +13,8 @@ describe("language of a typed word, from its letters", () => {
   test("Cyrillic on an English side is Russian; Latin on a Russian side is English", () => {
     expect(languageOfText("собака", "en", [])).toBe("ru");
     expect(languageOfText("dog", "ru", [])).toBe("en");
+    expect(languageOfText("ძაღლი", "en", [])).toBe("ka");
+    expect(languageOfText("कुत्ता", "en", ["mr"])).toBe("mr");
   });
 
   test("the card's language stays while the letters could be it, whatever the word", () => {

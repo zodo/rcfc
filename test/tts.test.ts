@@ -45,6 +45,9 @@ describe("voices", () => {
   it("one voice per supported language; the SSML is escaped and a little slow", () => {
     expect(voiceFor("es")).toBe("es-ES-ElviraNeural");
     expect(voiceFor("de-AT")).toBe("de-DE-KatjaNeural");
+    expect(voiceFor("sk")).toBe("sk-SK-ViktoriaNeural");
+    expect(voiceFor("nb")).toBe("nb-NO-PernilleNeural");
+    expect(voiceFor("eo")).toBeUndefined();
     expect(voiceFor("xx")).toBeUndefined();
     const s = ssml("  Tom & <Jerry>  ", "es-ES-ElviraNeural");
     expect(s).toContain('xml:lang="es-ES"');

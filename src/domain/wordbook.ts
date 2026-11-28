@@ -17,7 +17,7 @@ import { freshColor, labelIdFor, labelName } from "./labels";
 import { knownCards, unknownPlan } from "./newcards";
 import { languagePile } from "./piles";
 import { wordStatus, type WordStatus } from "./scheduler";
-import { IMPORT_LANGS, importEvents, langCode, mergeEdits, mergeOf, planImport, type ImportRow } from "../import/anything";
+import { importEvents, langCode, mergeEdits, mergeOf, planImport, type ImportRow } from "../import/anything";
 
 /** "I know" / "Don't know" answers take this long (as in the app's Store). */
 const MARKED_DURATION_MS = 2000;
@@ -373,7 +373,7 @@ export class Wordbook {
   /** A language as its code, from a code or a name. */
   language(raw: string): string {
     const code = langCode(raw ?? "");
-    if (!code) throw new WordbookError(`unknown language "${raw}"; use one of ${IMPORT_LANGS.join(", ")}`);
+    if (!code) throw new WordbookError(`unknown language "${raw}"; use a language code (es, sk) or its English name`);
     return code;
   }
 

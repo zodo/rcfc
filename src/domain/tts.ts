@@ -3,27 +3,8 @@
 // the client (src/speech.ts) agree. Audio is made once per voice and text by
 // Azure Speech, kept in R2, and downloaded ahead to the device.
 
-/** Azure neural voice per studied language; a language without one is spoken by the browser. */
-export const VOICES: Record<string, string> = {
-  es: "es-ES-ElviraNeural",
-  en: "en-US-JennyNeural",
-  ru: "ru-RU-SvetlanaNeural",
-  uk: "uk-UA-PolinaNeural",
-  de: "de-DE-KatjaNeural",
-  fr: "fr-FR-DeniseNeural",
-  it: "it-IT-ElsaNeural",
-  pt: "pt-BR-FranciscaNeural",
-  pl: "pl-PL-ZofiaNeural",
-  nl: "nl-NL-FennaNeural",
-  tr: "tr-TR-EmelNeural",
-  ja: "ja-JP-NanamiNeural",
-  zh: "zh-CN-XiaoxiaoNeural",
-  ko: "ko-KR-SunHiNeural",
-  ar: "ar-SA-ZariyahNeural",
-  he: "he-IL-HilaNeural",
-  sv: "sv-SE-SofieNeural",
-  cs: "cs-CZ-VlastaNeural",
-};
+import { baseLang, LANGUAGES } from "./langs";
+
 
 /** A little slower than conversation, for a learner. */
 export const RATE = "-10%";
@@ -32,8 +13,9 @@ export const MAX_TTS_TEXT = 300;
 export const DEFAULT_TTS_CHARS_PER_MONTH = 450_000;
 export const AUDIO_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
 
+/** Azure neural voice of a language (`LANGUAGES`); a language without one is spoken by the browser. */
 export function voiceFor(lang: string): string | undefined {
-  return VOICES[lang.toLowerCase().split("-")[0]];
+  return LANGUAGES[baseLang(lang)]?.voice;
 }
 
 /** The text as it is spoken: trimmed, inner whitespace collapsed (so the same text is one audio). */
