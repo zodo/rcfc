@@ -1554,13 +1554,6 @@ header.top.sub .back svg {
   text-align: center;
   transform: rotate(-1deg);
 }
-/* under the card, a pencil note about pulling it down into the pockets */
-.note.d {
-  bottom: 8px;
-  left: 0;
-  right: 0;
-  font-size: 12.5px;
-}
 .flashcard.noted .note {
   opacity: 1;
 }
@@ -1688,6 +1681,24 @@ header.top.sub .back svg {
   color: #fff;
   will-change: transform;
 }
+/* the tab between the buttons: a down arrow on cream paper, raising the pockets */
+.ratings.tabbed {
+  grid-template-columns: 1fr 44px 1fr;
+  gap: 8px;
+}
+.pockets-tab {
+  height: 56px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  --c: var(--card-known);
+  --cut: var(--cut-1);
+  color: #6d756e;
+}
+.pockets-tab svg {
+  width: 20px;
+  height: 20px;
+}
 .rate.r1 {
   --c: var(--again);
   --cut: var(--cut-3);
@@ -1705,10 +1716,10 @@ header.top.sub .back svg {
 .controls .big {
   height: 56px;
 }
-/* Pockets a turned card is pulled down into (study.ts): their tops peek out at the bottom of
-   the screen while it lies turned; a pull raises them (inline, per frame, .pulling) and, once the
-   card is carried there, they stand in place of the buttons, over the card, so it hangs behind
-   their front. Notes in the middle, the widest. */
+/* Pockets a turned card is pulled down into (study.ts): out of sight under the screen's bottom
+   edge; a pull raises them (inline, per frame, .pulling) and, once the card is carried there, they
+   stand in place of the buttons, over the card, so it hangs behind their front. The tab between
+   the buttons raises them too (.open), to be tapped. Notes in the middle, the widest. */
 .controls.pocketing {
   z-index: 3;
 }
@@ -1720,24 +1731,39 @@ header.top.sub .back svg {
   opacity: 0;
   pointer-events: none;
 }
-/* at rest their tops peek 9px over the screen's bottom edge; up, they stand where the buttons stand */
+/* at rest just under the screen's bottom edge (and their shadow); up, they stand where the buttons stand */
 .pockets {
-  --up: calc(-100% - 13px - env(safe-area-inset-bottom));
+  --up: calc(-100% - 30px - env(safe-area-inset-bottom));
   position: absolute;
   left: 18px;
   right: 18px;
-  top: calc(100% + env(safe-area-inset-bottom) - 9px);
+  top: calc(100% + env(safe-area-inset-bottom) + 8px);
   display: grid;
   grid-template-columns: 1fr 1.5fr 1fr;
   gap: 10px;
   pointer-events: none;
   transition: transform 0.22s cubic-bezier(0.3, 1.2, 0.5, 1);
-  animation: pockets-in 0.4s 0.25s cubic-bezier(0.3, 1.2, 0.5, 1) backwards;
 }
-@keyframes pockets-in {
-  from {
-    transform: translateY(40px);
-  }
+.controls.open .pockets {
+  pointer-events: auto;
+}
+/* raised by the tab, until the pull is learnt: a pencil note over them says the card can be pulled there too */
+.pockets-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(22px + 64px + 12px);
+  text-align: center;
+  font-size: 13.5px;
+  color: #8f978f;
+  transform: rotate(-1.5deg);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.controls.open .pockets-note {
+  opacity: 1;
+  transition-delay: 0.15s;
 }
 .controls.pulling .pockets,
 .controls.pulling .ratings {
@@ -1776,13 +1802,6 @@ header.top.sub .back svg {
 }
 .controls.pocketing .pocket:not(.hot) {
   color: #8f978f;
-}
-/* peeking, they are blank paper: their words come up with them */
-.pocket > * {
-  transition: opacity 0.15s;
-}
-.controls:not(.pocketing):not(.pulling) .pocket > * {
-  opacity: 0;
 }
 .pocket-icon {
   line-height: 0;
