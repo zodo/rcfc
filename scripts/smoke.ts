@@ -409,6 +409,20 @@ async function run(s: Browser, url: string) {
   await s.until("sync code", `/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(document.querySelector(".sync-code")?.textContent ?? "")`);
   await s.click("button", "Sync now");
   await s.until("synced", `document.body.textContent.includes("Synced ")`, 20_000);
+  log("a pairing link to another account asks first, over Settings; keeping my words keeps the code");
+  const own = await s.js<string>(`return document.querySelector(".sync-code").textContent;`);
+  await s.go(`${url}/#k=QQQQRRRRSSSSTTTT`);
+  await s.until("asked", `document.querySelector("header.top h1")?.textContent === "Settings" && document.querySelector(".pile-sheet")?.textContent.includes("Your 2 words on this device are added to it")`);
+  await s.until("its words looked up", `document.querySelector(".pile-sheet")?.textContent.includes("no words yet")`);
+  await s.click(".pile-sheet button", "Keep my own words");
+  await s.until("kept", `!document.querySelector(".pile-sheet") && !location.hash && document.querySelector(".sync-code")?.textContent === ${JSON.stringify(own)}`);
+  log("a code typed in Settings asks the same");
+  await s.click("summary", "Sync code");
+  await s.type("input[name=code]", "QQQQ-RRRR-SSSS-TTTT");
+  await s.click("button", "Join");
+  await s.until("asked", `document.querySelector(".pile-sheet")?.textContent.includes("Join this account?")`);
+  await s.js(`history.back();`);
+  await s.until("closed", `!document.querySelector(".pile-sheet") && document.querySelector(".sync-code")?.textContent === ${JSON.stringify(own)}`);
 
   log("seeded collection: replay, due cards");
   await s.go(`${url}/?reset&seed=60`);

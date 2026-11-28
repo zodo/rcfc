@@ -344,6 +344,7 @@ No sign-in. The user code is the account: whoever holds it can read and write th
 
 - **First launch.** Generate a random 16-character code (base32, about 80 bits) and store it locally. Sync, and with it the server copy that serves as the backup, is on from the start.
 - **New device.** Settings shows a QR code of `https://<app>/#k=<code>` plus the code as text. Scanning the QR, opening the link or typing the code joins that account: this device's events are pushed to it and everything is pulled. The `#` fragment never reaches the server logs.
+- **Asked first.** A link or a typed code always opens a sheet over Settings before joining, on an empty device too, so someone else's link never switches an account silently: how many words that account has, that this device's words go into it for good, and to join only an account that's yours, since whoever has the code sees and changes everything. Keeping my words (or back) leaves this device as it was. Not built: going back to the old account after joining (its code is forgotten; its words stay on the server).
 - **Requests.** Every sync, picture and speech call sends `X-User-Code`; the Worker uses it as the partition key.
 - **Lost code.** Data is unrecoverable if every device and the code are lost. Not built: showing the code once at first launch with a prompt to save it.
 - **Abuse guard.** Only the shared daily picture budget and monthly speech budget exist. Not built: a per-IP rate limit on new codes and on the AI endpoints, and a per-user storage cap in R2.

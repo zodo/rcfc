@@ -10,7 +10,7 @@ import { home } from "./screens/home";
 import { settings } from "./screens/settings";
 import { study } from "./screens/study";
 import { addLanguage, edit, words } from "./screens/words";
-import { joinFromLink } from "./screens/sync";
+import { askLinked, takeLink } from "./screens/sync";
 import { Filler } from "./fill";
 import { Pictures } from "./pictures";
 import { Speech, webAudio } from "./speech";
@@ -43,7 +43,7 @@ async function boot() {
     app.filler = new Filler(() => app.sync.code);
     app.speech = await Speech.open(store, () => app.sync.code, webAudio());
     app.summaries = await Summaries.open(store, () => app.sync.code);
-    if (await joinFromLink()) return;
+    takeLink();
     app.sync.onPulled = () => {
       void app.pictures.prefetch();
       if (app.current === "home") void home();
@@ -55,6 +55,9 @@ async function boot() {
     Object.assign(go, nav.go);
     setHold(nav.hold);
     setBack(nav.back);
+    askLinked();
+    // A pairing link opened while the app is open (pasted into its tab): boot asks about it.
+    window.addEventListener("hashchange", () => location.hash.includes("k=") && location.reload());
     app.sync.start();
     app.pictures.start();
   } catch (e) {

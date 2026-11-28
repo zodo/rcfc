@@ -1,11 +1,59 @@
 // Sync UI: the code, pairing QR/link, joining another device's account.
 import { renderSVG } from "uqr";
-import { app } from "../app";
+import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
 import type { SyncStatus } from "../sync";
 import { h, toast } from "../ui/h";
 
-const joinPrompt = (code: string) => `Join ${formatSyncCode(code)}? Words on this device are added to that account, and its words come here.`;
+const wordsText = (n: number) => `${n} word${n === 1 ? "" : "s"}`;
+
+/** How many words the account with this code has (the connector's sign-in check); undefined offline. */
+async function wordsIn(code: string): Promise<number | undefined> {
+  try {
+    const res = await fetch("/oauth/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }), signal: AbortSignal.timeout(5000) });
+    const r = (await res.json()) as { ok: boolean; words?: number; reason?: string };
+    return r.ok ? r.words : r.reason === "empty" ? 0 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Asks before this device joins the account with `code` (a pairing link, or a
+ * code typed in Settings): what comes here, what goes there, and that the code
+ * opens everything. Joining reloads the app.
+ */
+export function askToJoin(code: string): void {
+  const { store, sync, root } = app;
+  const mine = store.col.liveNotes().length;
+  const theirs = h("p", { class: "muted" }, "Looking up its words…");
+  void wordsIn(code).then((n) => {
+    if (n === undefined) theirs.remove();
+    else theirs.textContent = n ? `The account with this sync code has ${wordsText(n)}.` : "The account with this sync code has no words yet.";
+  });
+  const close = sheet(
+    "Join an account",
+    "Join this account?",
+    theirs,
+    h("p", {}, mine ? `Your ${wordsText(mine)} on this device are added to it for good, and this device stays in step with it from now on.` : "Its words come to this device, and this device stays in step with it from now on."),
+    h("p", { class: "muted small" }, "Only join an account that's yours. Whoever has its sync code sees and changes all its words."),
+    h(
+      "button",
+      {
+        type: "button",
+        class: "primary",
+        onclick: async () => {
+          close();
+          root.replaceChildren(h("p", { class: "muted center" }, "Getting the words…"));
+          await sync.join(code);
+          location.reload();
+        },
+      },
+      "Join",
+    ),
+    h("button", { type: "button", class: "secondary", onclick: () => close() }, mine ? "Keep my own words" : "Not now"),
+  );
+}
 
 function syncStatusText(st: SyncStatus): string {
   if (st.state === "syncing") return "Syncing…";
@@ -45,10 +93,8 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
         const code = parseSyncCode(input.value);
         if (!code) return void (hint.textContent = "That isn't a valid code. It has 16 letters and digits.");
         if (code === sync.code) return void (hint.textContent = "This device already uses that code.");
-        if (!confirm(joinPrompt(code))) return;
-        hint.textContent = "Joining…";
-        await sync.join(code);
-        location.reload();
+        hint.textContent = "";
+        askToJoin(code);
       },
     },
     h("label", {}, "Code from the other device", input),
@@ -104,17 +150,28 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
   };
 }
 
-/** A pairing link (#k=CODE) opened on this device: join that account. True if the page is reloading. */
-export async function joinFromLink(): Promise<boolean> {
-  const { store, sync, root } = app;
+let linked: string | null = null;
+
+/**
+ * A pairing link (#k=CODE) opened on this device, taken off the address at
+ * boot, before the router reads history: it opens on Settings (where sync
+ * lives; Study under it for back), and `askLinked` asks there.
+ */
+export function takeLink(): void {
   const code = parseSyncCode(location.hash);
-  if (!code) return false;
-  history.replaceState(null, "", location.pathname + location.search);
-  if (code === sync.code) return false;
-  const hasData = store.col.liveNotes().length > 0 || store.col.reviews.length > 0;
-  if (hasData && !confirm(joinPrompt(code))) return false;
-  root.replaceChildren(h("p", { class: "muted center" }, "Getting your words from the other device…"));
-  await sync.join(code);
-  location.reload();
-  return true;
+  if (!code) return;
+  const url = location.pathname + location.search;
+  if (code === app.sync.code) {
+    history.replaceState(history.state, "", url);
+    return toast("This device already uses that sync code");
+  }
+  history.replaceState({ name: "home", args: [] }, "", url);
+  history.pushState({ name: "settings", args: [] }, "");
+  linked = code;
+}
+
+/** Once Settings is up: ask about the linked account. */
+export function askLinked(): void {
+  if (linked) askToJoin(linked);
+  linked = null;
 }
