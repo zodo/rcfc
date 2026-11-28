@@ -674,6 +674,7 @@ class Table {
     };
     /** Pulled back up: the card grows back into the finger. */
     const leavePockets = () => {
+      haptic("tick"); // back over the snap point
       pocketing = false;
       inPocket = null;
       for (const e of Object.values(pocketEls)) e.classList.remove("hot");
@@ -821,7 +822,7 @@ class Table {
         const turning = Math.abs(turn.a) > 45;
         if (turning !== down.turning) {
           down.turning = turning;
-          if (turning) haptic("tick"); // letting go now turns it over
+          haptic("tick"); // over the edge (letting go now turns it over) or back
         }
         body.x = down.bx + dx * 0.18;
         body.y = down.by + dy * 0.1;
@@ -842,10 +843,10 @@ class Table {
         pocketFollow(e.clientX - d0.x, e.clientY - d0.y);
         if (!body.moving && !pocketing) body.render(); // else the pick-up spring draws it, or the card is in a pocket
         ink(body.x - body.home.x, body.y - body.home.y);
-        // A detent: a light tick the moment letting go would answer.
+        // A detent: a light tick the moment letting go would answer, and again when it no longer would.
         const z = zone();
         if (z !== down.zone) {
-          if (z) haptic("tick");
+          haptic("tick");
           down.zone = z;
         }
       });
