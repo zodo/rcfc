@@ -41,8 +41,7 @@ export default defineConfig({
       },
       workbox: {
         // The Worker's own pages (the Claude connector's sign-in) must not be answered with the app shell.
-        // Lab pages (public/lab/: throwaway demos to try on a phone) are plain pages, not the app.
-        navigateFallbackDenylist: [/^\/api\//, /^\/oauth\//, /^\/mcp/, /^\/\.well-known\//, /^\/lab\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/oauth\//, /^\/mcp/, /^\/\.well-known\//],
         // Activate new versions without waiting for a message from the page:
         // pages of older versions never send one. src/ui/update.ts offers the reload.
         skipWaiting: true,
@@ -52,7 +51,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2,webmanifest,wasm,safetensors}"],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         // Fetched once when the app is installed, never offline: iOS splash screens, the big manifest icons.
-        globIgnores: ["splash/**", "icon-512.png", "icon-maskable-512.png", "lab/**"],
+        globIgnores: ["splash/**", "icon-512.png", "icon-maskable-512.png"],
       },
     }),
   ],
