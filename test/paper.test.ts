@@ -92,4 +92,22 @@ describe("liftPieces", () => {
     expect(w[3]).toBe(255);
     expect(Math.min(...w.slice(0, 3))).toBeGreaterThan(220);
   });
+
+  it("lifts a gap cut in a light piece (shadow and white paper inside), and the grey line at a piece's edge", () => {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        let c = [255, 255, 255];
+        if (x === 39) c = [190, 190, 190]; // the grey line where the piece meets the paper
+        if (x >= 40 && x < 150 && y > 20 && y < 110) c = [212, 176, 72]; // a yellow piece
+        if (x >= 79 && x < 111 && y > 44 && y < 86) c = [236, 226, 200]; // the gap's light cut edge
+        if (x >= 80 && x < 110 && y > 45 && y < 85) c = x < 88 ? [215, 215, 215] : [255, 255, 255]; // a gap in it, shadowed on one side
+        px.set([...c, 255], (y * W + x) * 4);
+      }
+    liftPieces(px, W, H, 1);
+    expect(rgba(px, 100, 64)[3]).toBe(0); // the gap's white paper
+    expect(rgba(px, 83, 64).slice(0, 3)).toEqual([0, 0, 0]); // its shadow, black
+    expect(rgba(px, 39, 64).slice(0, 3)).toEqual([0, 0, 0]); // the edge line: shadow, not a pale rim
+    expect(rgba(px, 60, 64)).toEqual([212, 176, 72, 255]); // the piece
+  });
 });

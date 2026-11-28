@@ -381,72 +381,123 @@ export function flattenPaper(px: Uint8ClampedArray, w: number, h: number): boole
 // Dark mode: the picture's pieces glued onto black card stock.
 //
 // On a light card the flattened picture is multiplied in, so its white paper
-// disappears. On black card stock a multiply would turn the pieces black too,
-// so only the background is multiplied: it becomes black with alpha 1 - v (v =
-// the drawn shadow's brightness), which over the card is exactly card × v, and
-// every piece, white ones included (a bus, a clock face), stays opaque in its
-// own colour, dimmed by LAMP so it doesn't glare. The background is the light,
-// unsaturated paper connected to the border (after flattenPaper it is pure
-// white or a soft shadow), its edge softened by a pixel so the cut isn't jagged.
+// disappears. On black card stock a multiply would turn the pieces black too.
+// Instead white is taken back out of the background ("unmix": a pixel is read
+// as a colour laid over white paper, alpha = how far its darkest channel is
+// from white): white paper becomes transparent, a drawn shadow black at its
+// darkness (over the card exactly card × shadow), and a piece's antialiased
+// edge its own colour, partly transparent, so no pale rim is left. Inside the
+// pieces nothing is unmixed: every piece stays opaque in its own colour,
+// white ones too (a bus, a clock face), dimmed by LAMP so it doesn't glare.
+//
+// Background = light, unsaturated paper (after flattenPaper pure white or a
+// soft shadow) connected to the border, plus enclosed patches of it that hold
+// a drawn shadow (a gap between an arm and a body; a white piece is lit evenly).
+// On a piece's outer edge (EDGE_PX) grey pixels are unmixed too.
 
-/** Background after flattening: light and unsaturated (JPEG noise included), connected to the border. */
+/** Background after flattening: light and unsaturated (JPEG noise included). */
 const LIFT_MIN = 150;
 const LIFT_SAT = 16;
+/**
+ * An enclosed light patch is background (a gap cut in a piece) when it holds a drawn
+ * shadow (this share darker than HOLE_SHADE), real white paper (this share at least
+ * HOLE_WHITE), and what rings it is light: the gap's own piece's cut edge. A white
+ * piece is outlined darker (or lit evenly), a grey piece has no white paper. Tuned on
+ * 9 pictures: picks the gaps beside an arm, keeps a bus, clock faces, eyes, an IV stand.
+ */
+const HOLE_SHADED = 0.2;
+const HOLE_SHADE = 236;
+const HOLE_PURE = 0.3;
+const HOLE_WHITE = 250;
+const HOLE_RING = 195;
+const HOLE_MIN_PX = 40;
+/** Piece pixels this close to the background (px) are their edge: greys there are unmixed, colours kept. */
+const EDGE_PX = 3;
+/** In the edge, saturation (max - min) from which a pixel is starting to be / is fully the piece's colour. */
+const EDGE_SAT_FROM = 12;
+const EDGE_SAT_TO = 40;
 /** Pieces under a dim lamp. */
 export const LAMP = 0.86;
 
 /** Pure: RGBA pixels of a flattened picture, rewritten in place with a transparent background. */
 export function liftPieces(px: Uint8ClampedArray, w: number, h: number, lamp = LAMP): void {
   const n = w * h;
-  const bg = new Uint8Array(n);
-  const ok = (i: number) => {
+  const light = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
     const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
     const mn = Math.min(r, g, b);
-    return mn >= LIFT_MIN && Math.max(r, g, b) - mn <= LIFT_SAT;
-  };
-  const stack: number[] = [];
-  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
-  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
-  while (stack.length) {
-    const i = stack.pop()!;
-    if (bg[i] || !ok(i)) continue;
-    bg[i] = 1;
-    const x = i % w;
-    if (x > 0) stack.push(i - 1);
-    if (x < w - 1) stack.push(i + 1);
-    if (i >= w) stack.push(i - w);
-    if (i < n - w) stack.push(i + w);
+    light[i] = mn >= LIFT_MIN && Math.max(r, g, b) - mn <= LIFT_SAT ? 1 : 0;
   }
-  // soften the cut: two 3×3 box passes
-  let k: Float32Array = Float32Array.from(bg);
-  for (let pass = 0; pass < 2; pass++) {
-    const o = new Float32Array(n);
+  // light patches, each flooded once: the one(s) touching the border are background,
+  // an enclosed one is when enough of it is shadow
+  const bg = new Uint8Array(n);
+  const seen = new Uint8Array(n);
+  const stack: number[] = [];
+  const patch: number[] = [];
+  for (let start = 0; start < n; start++) {
+    if (seen[start] || !light[start]) continue;
+    patch.length = 0;
+    let border = false, shaded = 0, pure = 0, ring = 0, ringN = 0;
+    stack.push(start);
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      patch.push(i);
+      const x = i % w, y = (i - x) / w;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) border = true;
+      const v = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+      if (v < HOLE_SHADE) shaded++;
+      if (v >= HOLE_WHITE) pure++;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j < 0) continue;
+        if (!light[j]) {
+          ring += Math.min(px[j * 4], px[j * 4 + 1], px[j * 4 + 2]);
+          ringN++;
+        } else if (!seen[j]) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+    const m = patch.length;
+    const gap = m >= HOLE_MIN_PX && shaded >= m * HOLE_SHADED && pure >= m * HOLE_PURE && ringN > 0 && ring / ringN >= HOLE_RING;
+    if (border || gap) for (const i of patch) bg[i] = 1;
+  }
+  // distance from the background, up to EDGE_PX + 1 (chessboard)
+  const dist = new Uint8Array(n).fill(EDGE_PX + 1);
+  for (let i = 0; i < n; i++) if (bg[i]) dist[i] = 0;
+  for (let d = 1; d <= EDGE_PX; d++)
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        let s = 0, c = 0;
-        for (let dy = -1; dy <= 1; dy++) {
+        const i = y * w + x;
+        if (dist[i] <= d) continue;
+        near: for (let dy = -1; dy <= 1; dy++) {
           const yy = y + dy;
           if (yy < 0 || yy >= h) continue;
           for (let dx = -1; dx <= 1; dx++) {
             const xx = x + dx;
-            if (xx < 0 || xx >= w) continue;
-            s += k[yy * w + xx];
-            c++;
+            if (xx >= 0 && xx < w && dist[yy * w + xx] === d - 1) {
+              dist[i] = d;
+              break near;
+            }
           }
         }
-        o[y * w + x] = s / c;
       }
-    k = o;
-  }
   for (let i = 0, p = 0; i < n; i++, p += 4) {
     const r = px[p], g = px[p + 1], b = px[p + 2];
-    const shade = k[i] * (1 - Math.min(r, g, b) / 255); // black, as dark as the shadow
-    const piece = 1 - k[i];
-    const a = shade + piece;
-    const f = a > 0 ? (piece * lamp) / a : 0;
-    px[p] = r * f;
-    px[p + 1] = g * f;
-    px[p + 2] = b * f;
-    px[p + 3] = Math.round(a * 255);
+    // unmixed: the colour laid over white, and how much of it
+    const a = (255 - Math.min(r, g, b)) / 255;
+    const ur = a > 0 ? 255 - (255 - r) / a : 0, ug = a > 0 ? 255 - (255 - g) / a : 0, ub = a > 0 ? 255 - (255 - b) / a : 0;
+    // background unmixed, inside a piece opaque; on its edge the grey line where the photo's
+    // piece meets the paper is unmixed (lighter than the black card, it would draw a pale rim),
+    // its colour kept
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    const t = dist[i] === 0 ? 0 : dist[i] > EDGE_PX ? 1 : Math.min(1, Math.max(0, (sat - EDGE_SAT_FROM) / (EDGE_SAT_TO - EDGE_SAT_FROM)));
+    const A = a + (1 - a) * t;
+    const f = A > 0 ? lamp / A : 0;
+    px[p] = (a * ur * (1 - t) + r * t) * f;
+    px[p + 1] = (a * ug * (1 - t) + g * t) * f;
+    px[p + 2] = (a * ub * (1 - t) + b * t) * f;
+    px[p + 3] = Math.round(A * 255);
   }
 }
