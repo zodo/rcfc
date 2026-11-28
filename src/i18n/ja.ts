@@ -34,7 +34,7 @@ const locale: Locale = {
     "Notes": "メモ",
     "Share with AI": "AIに共有",
     "Notes, edit, share": "メモ・編集・共有",
-    "or pull the card down ↓": "またはカードを下に引く ↓",
+    "pull the card down ↓": "カードを下に引く ↓",
     "Let's talk about this word from my flashcards ({lang}):": "私の単語カード（{lang}）のこの単語について話しましょう：",
     "Example: {text}": "例文：{text}",
     "My note: {text}": "メモ：{text}",

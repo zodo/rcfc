@@ -1628,6 +1628,25 @@ header.top.sub .back svg {
   width: 18px;
   height: 18px;
 }
+/* the tab tapped: a pencil note at the card's bottom edge, over whichever side lies up */
+.pull-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  z-index: 6;
+  text-align: center;
+  font-size: 15px;
+  color: #6d756e;
+  transform: rotate(-1.5deg);
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.pull-hint.show {
+  opacity: 1;
+  transition-duration: 0.15s;
+}
 /* rubber stamps that ink in while you drag */
 .stamp {
   position: absolute;
@@ -1718,8 +1737,8 @@ header.top.sub .back svg {
 }
 /* Pockets a turned card is pulled down into (study.ts): out of sight under the screen's bottom
    edge; a pull raises them (inline, per frame, .pulling) and, once the card is carried there, they
-   stand in place of the buttons, over the card, so it hangs behind their front. The tab between
-   the buttons raises them too (.open), to be tapped. Notes in the middle, the widest. */
+   stand in place of the buttons, over the card, so it hangs behind their front. Notes in the
+   middle, the widest. The tab between the buttons only shows how (study.ts bounce). */
 .controls.pocketing {
   z-index: 3;
 }
@@ -1743,27 +1762,6 @@ header.top.sub .back svg {
   gap: 10px;
   pointer-events: none;
   transition: transform 0.22s cubic-bezier(0.3, 1.2, 0.5, 1);
-}
-.controls.open .pockets {
-  pointer-events: auto;
-}
-/* raised by the tab, until the pull is learnt: a pencil note over them says the card can be pulled there too */
-.pockets-note {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(22px + 64px + 12px);
-  text-align: center;
-  font-size: 13.5px;
-  color: #8f978f;
-  transform: rotate(-1.5deg);
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-.controls.open .pockets-note {
-  opacity: 1;
-  transition-delay: 0.15s;
 }
 .controls.pulling .pockets,
 .controls.pulling .ratings {

@@ -42,7 +42,7 @@ const locale: Locale = {
     "Notes": "Заметки",
     "Share with AI": "Поделиться с ИИ",
     "Notes, edit, share": "Заметки, изменить, поделиться",
-    "or pull the card down ↓": "или потяните карточку вниз ↓",
+    "pull the card down ↓": "потяните карточку вниз ↓",
     "Let's talk about this word from my flashcards ({lang}):": "Давай обсудим это слово из моих карточек ({lang}):",
     "Example: {text}": "Пример: {text}",
     "My note: {text}": "Моя заметка: {text}",

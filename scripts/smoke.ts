@@ -361,11 +361,12 @@ async function run(s: Browser, url: string) {
   await s.until("the page up", `!document.querySelector(".sum-view")?.getAnimations().length`);
   await s.click(".sum-back");
   await s.until("card down again", `!document.querySelector(".sum-view") && document.querySelector("button.rate")`);
-  log("the arrow between the buttons raises the pockets to be tapped; the Notes pocket opens the notes");
+  log("the arrow between the buttons shows how: the card bounces with a pencil note; pulled, it goes into a pocket as usual");
   await s.click("button.pockets-tab");
-  await s.until("the pockets up", `document.querySelector(".controls.open .pocket.notes") && !document.querySelector(".pockets").getAnimations().length`);
-  await shot(s, "study-tab-open");
-  await s.click("button.pocket.notes");
+  await s.until("the pencil note on the card", `document.querySelector(".flashcard:not(.leaving) .pull-hint.show")`);
+  await shot(s, "study-tab-hint");
+  await s.until("the bounce done", `!document.querySelector(".flashcard:not(.leaving)").getAnimations().length`);
+  await s.drag(".flashcard:not(.leaving) .side.back", 0, 220);
   await s.until("the notes' page", `document.querySelector(".sum-view .sum-page")?.textContent.includes("Dev placeholder")`);
   await s.until("the page up", `!document.querySelector(".sum-view")?.getAnimations().length`);
   await s.click(".sum-back");
