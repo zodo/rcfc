@@ -2903,6 +2903,18 @@ html.sum-zoom body {
 .sum-label {
   color: var(--muted);
 }
+/* switching the notes' language: the old lines wait faint, the new ones ink in over them from the top */
+.sum-page .sum-old {
+  opacity: 0.32;
+}
+.sum-page .sum-new {
+  animation: sum-ink 260ms ease-out both;
+}
+@keyframes sum-ink {
+  from {
+    opacity: 0;
+  }
+}
 
 /* ---------- Your AI (src/screens/yourai.ts) ---------- */
 /* the slip on the Words title line: cream paper, the chats' marks cut from paper on it */

@@ -155,3 +155,67 @@ export function devSummary(r: SummaryRequest): Summary {
     ],
   };
 }
+
+// ---- streamed: the notes as they are written ----
+
+/** A line of a streamed summary (NDJSON): the notes so far (whole lines only), then all of them, or why there are none. */
+export type SummaryLine = { part: Summary } | { summary: Summary } | { error: string };
+
+/**
+ * The notes written out completely in a reply still being streamed: every
+ * line whose string has closed, none cut mid-word. `{"gist": "verbo · tener",
+ * "forms": [{"label": "pres` → {gist: "verbo · tener", forms: [], notes: []}.
+ */
+export function summarySoFar(text: string): Summary | null {
+  const start = text.indexOf("{");
+  if (start < 0) return null;
+  const stack: string[] = [];
+  const keyNext: boolean[] = [];
+  let inStr = false, esc = false, isKey = false;
+  let safe = -1, open: string[] = [];
+  const mark = (i: number) => ((safe = i + 1), (open = [...stack]));
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') {
+        inStr = false;
+        if (!isKey) mark(i);
+      }
+      continue;
+    }
+    if (c === '"') {
+      inStr = true;
+      isKey = stack.at(-1) === "{" && keyNext.at(-1) === true;
+    } else if (c === "{" || c === "[") {
+      stack.push(c);
+      keyNext.push(c === "{");
+    } else if (c === "}" || c === "]") {
+      stack.pop();
+      keyNext.pop();
+      mark(i);
+      if (!stack.length) break;
+    } else if (c === ":") keyNext[keyNext.length - 1] = false;
+    else if (c === "," && stack.at(-1) === "{") keyNext[keyNext.length - 1] = true;
+  }
+  if (safe < 0) return null;
+  const closing = open.reverse().map((c) => (c === "{" ? "}" : "]")).join("");
+  try {
+    return parseSummary(JSON.parse(text.slice(start, safe) + closing));
+  } catch {
+    return null;
+  }
+}
+
+/** The notes as they would stream in, a line at a time: for notes that came whole, and local dev. The last is `s`. */
+export function summarySteps(s: Summary): Summary[] {
+  const out: Summary[] = [{ gist: s.gist, forms: [], notes: [] }];
+  for (let i = 1; i <= s.forms.length; i++) out.push({ gist: s.gist, forms: s.forms.slice(0, i), notes: [] });
+  const done: Summary["notes"] = [];
+  for (const n of s.notes) {
+    for (let j = 1; j <= n.lines.length; j++) out.push({ gist: s.gist, forms: s.forms, notes: [...done, { title: n.title, lines: n.lines.slice(0, j) }] });
+    done.push(n);
+  }
+  return out;
+}

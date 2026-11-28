@@ -1,13 +1,16 @@
 // A word's notes. POST /api/summary {from, to, word, translation} answers a
-// Summary (src/domain/summary.ts). Kept in R2 by language pair and words, so
+// Summary (src/domain/summary.ts). With `stream: true` it answers NDJSON
+// (`SummaryLine`): the notes so far, a whole line at a time, then all of them;
+// streamed, the model runs without a JSON mode (with one the reply comes
+// whole), and a reply that doesn't parse is asked once more with it. Kept in R2 by language pair and words, so
 // the same word costs nothing the second time, for anyone. LLM calls share the
 // pictures' daily neuron cap (ai_budget): past it 429, never a bill. Without
 // an AI binding (local dev) it answers a recognisable placeholder.
 import { clean } from "../src/domain/fill";
 import { budgetDay, DEFAULT_DAILY_NEURONS, secondsToReset } from "../src/domain/pictures";
-import { devSummary, NEURONS_PER_SUMMARY, parseSummary, SUMMARY_MODEL, SUMMARY_SCHEMA, summaryKey, summaryMessages, summaryRequestOk, type Summary, type SummaryRequest } from "../src/domain/summary";
+import { devSummary, NEURONS_PER_SUMMARY, parseSummary, SUMMARY_MODEL, SUMMARY_SCHEMA, summaryKey, summaryMessages, summaryRequestOk, summarySoFar, summarySteps, type Summary, type SummaryLine, type SummaryRequest } from "../src/domain/summary";
 import { isSyncCode } from "../src/domain/sync";
-import type { FillEnv } from "./fill";
+import { streamChat, type FillEnv } from "./fill";
 import { reserve, type AiRunner } from "./pictures";
 import { json } from "./sync";
 
@@ -26,19 +29,44 @@ function parseRequest(body: unknown): SummaryRequest | null {
   return LANG_RE.test(r.from) && LANG_RE.test(r.to) && summaryRequestOk(r) ? r : null;
 }
 
-async function ask(ai: AiRunner, model: string, r: SummaryRequest): Promise<Summary | null> {
+function chatInput(model: string, r: SummaryRequest, stream: boolean): Record<string, unknown> {
   const input: Record<string, unknown> = {
     messages: summaryMessages(r),
-    response_format: { type: "json_schema", json_schema: { name: "notes", schema: SUMMARY_SCHEMA } },
     max_tokens: model.includes("deepseek") || model.includes("gemma-4") ? 1200 : 3000, // models that think spend tokens before answering
     temperature: 0.2,
   };
+  if (stream) input.stream = true;
+  else input.response_format = { type: "json_schema", json_schema: { name: "notes", schema: SUMMARY_SCHEMA } };
   // Thinking off where it can be: slower, and no better at a dictionary entry.
   if (model.includes("gemma-4") || model.includes("deepseek")) input.chat_template_kwargs = { enable_thinking: false, thinking: false };
   else if (model.includes("gpt-oss")) input.reasoning = { effort: "low" };
-  const res = (await ai.run(model, input)) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
+  return input;
+}
+
+async function ask(ai: AiRunner, model: string, r: SummaryRequest): Promise<Summary | null> {
+  const res = (await ai.run(model, chatInput(model, r, false))) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
   return parseSummary(res.response ?? res.choices?.[0]?.message?.content);
 }
+
+/** NDJSON answer: `run` writes lines with `send`; whatever it throws ends the answer with an error line. */
+function ndjson(run: (send: (line: SummaryLine) => Promise<void>) => Promise<void>): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const enc = new TextEncoder();
+  const send = (line: SummaryLine) => writer.write(enc.encode(JSON.stringify(line) + "\n"));
+  void (async () => {
+    try {
+      await run(send);
+    } catch (e) {
+      await send({ error: `summary failed: ${e instanceof Error ? e.message : String(e)}` }).catch(() => {});
+    } finally {
+      await writer.close().catch(() => {});
+    }
+  })();
+  return new Response(readable, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
+}
+
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 /** Handles /api/summary; null for any other path. Same environment as fills. */
 export async function handleSummary(request: Request, env: FillEnv): Promise<Response | null> {
@@ -49,16 +77,32 @@ export async function handleSummary(request: Request, env: FillEnv): Promise<Res
   const body = await request.json().catch(() => null);
   const r = parseRequest(body);
   if (!r) return json({ error: "from, to, word and translation (≤120 characters) are required" }, 400);
+  const stream = (body as { stream?: unknown }).stream === true;
   if (!env.AI) {
-    if (env.devDelay) await new Promise((res) => setTimeout(res, env.devDelay));
-    return json(devSummary(r));
+    const dev = devSummary(r);
+    if (!stream) {
+      if (env.devDelay) await sleep(env.devDelay);
+      return json(dev);
+    }
+    // Streamed like a real one: a line at a time.
+    return ndjson(async (send) => {
+      await sleep((env.devDelay ?? 0) * 0.6);
+      for (const part of summarySteps(dev)) {
+        await send({ part });
+        await sleep((env.devDelay ?? 0) * 0.12);
+      }
+      await send({ summary: dev });
+    });
   }
 
   const asked = (body as { model?: unknown }).model;
   const model = !env.production && typeof asked === "string" && asked.startsWith("@cf/") ? asked : SUMMARY_MODEL;
   const key = await summaryKey(r, model);
   const kept = await env.MEDIA.get(key);
-  if (kept) return json(await new Response(kept.body).json());
+  if (kept) {
+    const summary = (await new Response(kept.body).json()) as Summary;
+    return stream ? ndjson((send) => send({ summary })) : json(summary);
+  }
 
   const now = (env.now ?? Date.now)();
   if (!(await reserve(env.DB, budgetDay(now), NEURONS_PER_SUMMARY, env.budget ?? DEFAULT_DAILY_NEURONS))) {
@@ -68,6 +112,22 @@ export async function handleSummary(request: Request, env: FillEnv): Promise<Res
       headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(wait) },
     });
   }
+  if (stream)
+    return ndjson(async (send) => {
+      let sent = "";
+      const text = await streamChat(env.AI!, model, chatInput(model, r, true), (t) => {
+        const part = summarySoFar(t);
+        const k = part ? JSON.stringify(part) : "";
+        if (part && k !== sent) {
+          sent = k;
+          void send({ part });
+        }
+      });
+      const summary = parseSummary(text) ?? (await ask(env.AI!, model, r)); // once more, in JSON mode
+      if (!summary) return send({ error: "summary failed: empty reply" });
+      await env.MEDIA.put(key, JSON.stringify(summary), { httpMetadata: { contentType: "application/json" } });
+      await send({ summary });
+    });
   let summary: Summary | null;
   try {
     summary = await ask(env.AI, model, r);

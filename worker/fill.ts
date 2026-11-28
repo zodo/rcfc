@@ -58,8 +58,11 @@ const chatInput = (model: string, r: FillRequest, stream: boolean): Record<strin
 };
 
 /** The reply streamed: `onText` gets all of it so far after each piece. Returns the whole reply. */
-async function chatStream(ai: AiRunner, model: string, r: FillRequest, onText: (text: string) => void): Promise<string> {
-  const res = await ai.run(model, chatInput(model, r, true));
+const chatStream = (ai: AiRunner, model: string, r: FillRequest, onText: (text: string) => void): Promise<string> => streamChat(ai, model, chatInput(model, r, true), onText);
+
+/** A chat model's reply streamed (`input.stream` set): `onText` gets all of it so far after each piece. Returns the whole reply. */
+export async function streamChat(ai: AiRunner, model: string, input: Record<string, unknown>, onText: (text: string) => void): Promise<string> {
+  const res = await ai.run(model, input);
   if (!(res instanceof ReadableStream)) {
     // A runner that answers whole (tests): one piece.
     const v = res as { response?: unknown; choices?: { message?: { content?: unknown } }[] };

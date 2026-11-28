@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { NoteCreatedPayload } from "../src/domain/events";
-import { parseSummary, SUMMARY_MODEL, summaryMessages, summaryRequestOk, summaryText, type Summary, type SummaryRequest } from "../src/domain/summary";
+import { parseSummary, SUMMARY_MODEL, summaryMessages, summaryRequestOk, summarySoFar, summarySteps, summaryText, type Summary, type SummaryLine, type SummaryRequest } from "../src/domain/summary";
 import { Summaries } from "../src/summaries";
 import type { FillEnv } from "../worker/fill";
 import type { AiRunner, BlobStore } from "../worker/pictures";
@@ -46,6 +46,39 @@ describe("summary prompts", () => {
   });
 });
 
+describe("streamed notes", () => {
+  const full = JSON.stringify(REPLY_FULL);
+  it("reads whole lines only from a reply still arriving", () => {
+    expect(summarySoFar('{"gist": "verbo irreg')).toBeNull();
+    expect(summarySoFar('```json\n{"gist": "verbo · poseer", "forms": [{"label": "pres')).toEqual({ gist: "verbo · poseer", forms: [], notes: [] });
+    expect(summarySoFar('{"gist": "v", "forms": [{"label": "presente", "value": "tengo"}, {"label": "par')).toEqual({ gist: "v", forms: [["presente", "tengo"]], notes: [] });
+    expect(summarySoFar('{"gist": "v", "forms": [], "notes": [{"title": "Uso", "lines": ["tener \\"hambre\\"", "tener s')).toEqual({ gist: "v", forms: [], notes: [{ title: "Uso", lines: ['tener "hambre"'] }] });
+    // Every prefix reads, and the whole reply reads as parseSummary does.
+    for (let i = 0; i < full.length; i++) summarySoFar(full.slice(0, i));
+    expect(summarySoFar(full)).toEqual(parseSummary(full));
+  });
+
+  it("steps through whole notes a line at a time, ending on them", () => {
+    const s = parseSummary(full)!;
+    const steps = summarySteps(s);
+    expect(steps[0]).toEqual({ gist: s.gist, forms: [], notes: [] });
+    expect(steps).toHaveLength(1 + s.forms.length + s.notes.reduce((n, x) => n + x.lines.length, 0));
+    expect(steps.at(-1)).toEqual(s);
+  });
+});
+
+const REPLY_FULL = {
+  gist: "verbo irregular · poseer",
+  forms: [
+    { label: "presente", value: "tengo, tienes, tiene" },
+    { label: "participio", value: "tenido" },
+  ],
+  notes: [
+    { title: "Uso", lines: ["tener hambre, tener sed", "tener que + infinitivo"] },
+    { title: "No confundir", lines: ["haber: auxiliar"] },
+  ],
+};
+
 class MemoryBucket implements BlobStore {
   objects = new Map<string, string>();
   async put(key: string, value: ArrayBuffer | Uint8Array | string) {
@@ -65,11 +98,28 @@ class FakeAi implements AiRunner {
   fail = false;
   reply: unknown = REPLY;
   async run(model: string, input: unknown) {
-    this.calls.push({ model, input: input as Record<string, unknown> });
+    const i = input as Record<string, unknown>;
+    this.calls.push({ model, input: i });
     if (this.fail) throw new Error("5000: model down");
-    return { choices: [{ message: { content: JSON.stringify(this.reply) } }] };
+    const text = typeof this.reply === "string" ? this.reply : JSON.stringify(this.reply);
+    if (!i.stream) return { choices: [{ message: { content: text } }] };
+    // Streamed as SSE, a few characters a piece.
+    const enc = new TextEncoder();
+    return new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let at = 0; at < text.length; at += 7) c.enqueue(enc.encode(`data: ${JSON.stringify({ response: text.slice(at, at + 7) })}\n\n`));
+        c.enqueue(enc.encode("data: [DONE]\n\n"));
+        c.close();
+      },
+    });
   }
 }
+
+const lines = async (r: Response): Promise<SummaryLine[]> =>
+  (await r.text())
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as SummaryLine);
 
 function server(over: Partial<FillEnv> = {}) {
   const env: FillEnv = { DB: sqliteD1(), MEDIA: new MemoryBucket(), AI: new FakeAi(), now: () => T0, ...over };
@@ -92,6 +142,31 @@ describe("summary API", () => {
     // In the other language: other notes.
     await call(req({ in: "en" }));
     expect(ai.calls).toHaveLength(2);
+  });
+
+  it("streams the notes a line at a time, then all of them, kept like any", async () => {
+    const { call, ai } = server();
+    ai.reply = REPLY_FULL;
+    const got = await lines(await call({ ...req(), stream: true }));
+    expect(ai.calls[0].input.stream).toBe(true);
+    expect(ai.calls[0].input.response_format).toBeUndefined();
+    const whole = parseSummary(REPLY_FULL)!;
+    expect(got.at(-1)).toEqual({ summary: whole });
+    const parts = got.flatMap((l) => ("part" in l ? [l.part] : []));
+    expect(parts.map((p) => p.forms.length + p.notes.reduce((n, x) => n + x.lines.length, 0))).toEqual([0, 1, 2, 3, 4, 5]);
+    // Kept: streamed again, it comes whole at once.
+    expect(await lines(await call({ ...req(), stream: true }))).toEqual([{ summary: whole }]);
+    expect(await (await call(req())).json()).toEqual(whole);
+    expect(ai.calls).toHaveLength(1);
+  });
+
+  it("asks once more in JSON mode when the streamed reply doesn't parse", async () => {
+    const { call, ai } = server();
+    ai.reply = "nonsense";
+    const got = await lines(await call({ ...req(), stream: true }));
+    expect(ai.calls).toHaveLength(2);
+    expect(ai.calls[1].input.response_format).toBeDefined();
+    expect(got).toEqual([{ error: "summary failed: empty reply" }]);
   });
 
   it("stops at the daily neuron budget shared with pictures, still serving kept notes", async () => {
@@ -167,6 +242,20 @@ describe("Summaries (client)", () => {
     const b = await c.card("ser", "to be");
     c.offline();
     expect(await c.sums.get(b.note)).toBeNull();
+  });
+
+  it("streams the notes asked for on the spot", async () => {
+    const c = await client();
+    c.s.ai.reply = REPLY_FULL;
+    const a = await c.card("tener", "to have");
+    const parts: Summary[] = [];
+    const s = await c.sums.get(a.note, "en", (p) => parts.push(p));
+    expect(s).toEqual(parseSummary(REPLY_FULL));
+    expect(parts.length).toBeGreaterThan(3);
+    // Kept on the device: no parts the second time.
+    parts.length = 0;
+    expect(await c.sums.get(a.note, "en", (p) => parts.push(p))).toEqual(s);
+    expect(parts).toHaveLength(0);
   });
 
   it("waits for the daily limit to reset", async () => {

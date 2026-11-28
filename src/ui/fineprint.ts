@@ -11,7 +11,7 @@
 // during the zoom, so the whole page is there when the zoom ends.
 import { app, hold } from "../app";
 import type { Note } from "../domain/collection";
-import type { Summary } from "../domain/summary";
+import { summarySteps, type Summary } from "../domain/summary";
 import { h, toast } from "./h";
 
 /** The page's text width at reading size: the zoomed view's column. */
@@ -30,17 +30,83 @@ const GRAIN = 192;
 const ZOOM = { duration: 280, easing: "cubic-bezier(.2,.7,.3,1)" };
 const ZOOM_OUT = { duration: 300, easing: "cubic-bezier(.25,.6,.3,1)" };
 
-/** A word's notes laid out at reading size. */
-function page(note: Note, s: Summary, lang: string): HTMLElement {
-  const el = h(
-    "div",
-    { class: "sum-page", lang },
-    h("div", { class: "sum-head" }, h("span", { class: "sum-word", lang: note.lang_pair.from }, note.fields.front), " ", h("span", { class: "sum-gist" }, s.gist)),
-    s.forms.length ? h("div", { class: "sum-sec sum-rows" }, ...s.forms.flatMap(([a, b]) => [h("span", { class: "sum-label" }, a), h("span", { lang: note.lang_pair.from }, b)])) : null,
-    ...s.notes.map((n) => h("div", { class: "sum-sec" }, h("div", { class: "sum-title" }, n.title), ...n.lines.map((l) => h("p", {}, l)))),
-  );
+/**
+ * A page's sections, top to bottom: the gist, the forms, each note. `items`
+ * are its lines (a form's label and value are one), in order: what a
+ * language switch replaces one by one.
+ */
+interface Sec {
+  el: HTMLElement;
+  kind: "head" | "forms" | "note";
+  items: HTMLElement[][];
+}
+
+function sections(note: Note, s: Summary): Sec[] {
+  const from = note.lang_pair.from;
+  const gist = h("span", { class: "sum-gist" }, s.gist);
+  const out: Sec[] = [{ el: h("div", { class: "sum-head" }, h("span", { class: "sum-word", lang: from }, note.fields.front), " ", gist), kind: "head", items: [[gist]] }];
+  if (s.forms.length) {
+    const items = s.forms.map(([a, b]) => [h("span", { class: "sum-label" }, a), h("span", { lang: from }, b)]);
+    out.push({ el: h("div", { class: "sum-sec sum-rows" }, ...items.flat()), kind: "forms", items });
+  }
+  for (const n of s.notes) {
+    const items = [[h("div", { class: "sum-title" }, n.title)], ...n.lines.map((l) => [h("p", {}, l)])];
+    out.push({ el: h("div", { class: "sum-sec" }, ...items.flat()), kind: "note", items });
+  }
+  return out;
+}
+
+function sheetOf(lang: string, secs: HTMLElement[]): HTMLElement {
+  const el = h("div", { class: "sum-page", lang }, ...secs);
   el.style.width = `${pageWidth()}px`;
   return el;
+}
+
+/** A word's notes laid out at reading size. */
+const page = (note: Note, s: Summary, lang: string): HTMLElement => sheetOf(lang, sections(note, s).map((x) => x.el));
+
+/** How fast a new line inks in over the old one (ms). */
+const INK_IN = 260;
+
+/**
+ * The notes in another language replacing the old ones from the top: the
+ * new lines so far (`now`; null: none yet), then the old lines below them,
+ * faint. `born` keeps when each new line first showed, so one drawn again
+ * as more arrive goes on inking in where it was.
+ */
+function mixed(note: Note, now: Summary | null, done: boolean, lang: string, old: Summary, oldLang: string, born: Map<string, number>): HTMLElement {
+  const fresh = now ? sections(note, now) : [];
+  const prev = sections(note, old);
+  const t = performance.now();
+  const faint = (els: HTMLElement[]) => {
+    for (const e of els) {
+      e.classList.add("sum-old");
+      if (!e.lang) e.lang = oldLang;
+    }
+  };
+  fresh.forEach((sec, k) =>
+    sec.items.forEach((els, i) => {
+      const key = `${k}:${i}:${els.map((e) => e.textContent).join("\u0000")}`;
+      const at = born.get(key) ?? (born.set(key, t), t);
+      if (t - at < INK_IN) for (const e of els) (e.classList.add("sum-new"), (e.style.animationDelay = `${at - t}ms`));
+    }),
+  );
+  const out = fresh.map((x) => x.el);
+  const last = fresh.at(-1);
+  if (!done) {
+    // The section being written: its old lines past the new ones stay until replaced.
+    const was = last && prev[fresh.length - 1];
+    if (last && was && was.kind === last.kind && last.kind !== "head")
+      for (const els of was.items.slice(last.items.length)) {
+        faint(els);
+        last.el.append(...els);
+      }
+    for (const sec of prev.slice(fresh.length)) {
+      faint(sec.items.flat());
+      out.push(sec.el);
+    }
+  }
+  return sheetOf(lang, out);
 }
 
 /** What a tiny print shows, for zooming into it. */
@@ -172,24 +238,41 @@ export function zoomInto(fine: HTMLElement, cardTilt: number): void {
     langBtn.addEventListener("click", async () => {
       if (langBtn.disabled) return;
       const want = other();
+      const was = { summary: what.summary, lang: what.lang };
       langBtn.disabled = true;
       langBtn.textContent = "…";
-      const s = await app.summaries.get(what.note, want);
-      langBtn.disabled = false;
+      const born = new Map<string, number>();
+      let streamed = false;
+      const show = (now: Summary | null, done: boolean) => {
+        const next = mixed(what.note, now, done, want, was.summary, was.lang, born);
+        pg.replaceWith(next);
+        pg = next;
+      };
+      if (scroller.scrollTop) scroller.scrollTo({ top: 0, behavior: "smooth" }); // it is rewritten from the top
+      show(null, false); // the old ones go faint at once: they are being rewritten
+      for (const e of pg.querySelectorAll(".sum-old")) e.animate([{ opacity: 1 }, {}], { duration: 200, easing: "ease-out" });
+      const s = await app.summaries.get(what.note, want, (part) => ((streamed = true), show(part, false)));
       if (!s) {
+        const back = page(what.note, was.summary, was.lang);
+        pg.replaceWith(back);
+        pg = back;
+        langBtn.disabled = false;
         langBtn.textContent = ownName(want);
         toast("Can't get them now");
         return;
       }
+      if (!streamed)
+        // Kept ones come whole: written in from the top all the same, a line at a time.
+        for (const step of summarySteps(s)) {
+          show(step, false);
+          await new Promise((res) => setTimeout(res, 45));
+        }
+      show(s, true);
       app.summaries.setLang(what.note, want);
       print(fine, what.note, s, want); // the card's tiny print too, and the copy's, for zooming out onto it
       print(copyFine, what.note, s, want);
       Object.assign(what, { summary: s, lang: want });
-      const fresh = page(what.note, s, want);
-      pg.replaceWith(fresh);
-      pg = fresh;
-      scroller.scrollTop = 0;
-      fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" }); // all of it at once
+      langBtn.disabled = false;
       langBtn.textContent = ownName(other());
     });
     view.append(langBtn);

@@ -9,7 +9,8 @@
 // notes to the known one (per device, from the zoomed page).
 import type { EntityId } from "./domain/ids";
 import type { Note } from "./domain/collection";
-import { summaryRequestOk, summaryText, type Summary, type SummaryRequest } from "./domain/summary";
+import { takeLines } from "./domain/pictures";
+import { summaryRequestOk, summaryText, type Summary, type SummaryLine, type SummaryRequest } from "./domain/summary";
 import type { Store } from "./store";
 
 const LANG_KEY = "rcfc:notes-in:";
@@ -72,11 +73,15 @@ export class Summaries {
     return this.have.has(k) ? ((await this.store.getSummary(k))?.summary ?? null) : null;
   }
 
-  /** The notes: kept ones at once, else asked for (online), kept and returned; null when there are none to be had. */
-  async get(note: Note, lang?: string): Promise<Summary | null> {
+  /**
+   * The notes: kept ones at once, else asked for (online), kept and returned;
+   * null when there are none to be had. `onPart`: asked for, they stream, and
+   * it gets the notes so far, a whole line at a time.
+   */
+  async get(note: Note, lang?: string, onPart?: (s: Summary) => void): Promise<Summary | null> {
     const r = this.request(note, lang);
     if (!r) return null;
-    return (await this.stored(note, lang)) ?? this.download(r);
+    return (await this.stored(note, lang)) ?? this.download(r, onPart);
   }
 
   /** Download the notes of these cards' words, for when they come up. */
@@ -105,16 +110,21 @@ export class Summaries {
     return this.running;
   }
 
-  private download(r: SummaryRequest): Promise<Summary | null> {
+  private download(r: SummaryRequest, onPart?: (s: Summary) => void): Promise<Summary | null> {
     const k = summaryText(r);
     const busy = this.inflight.get(k);
     if (busy) return busy;
     if (!this.online() || this.now() < this.pausedUntil || (this.failed.get(k) ?? 0) >= 2) return Promise.resolve(null);
     const p = (async () => {
       try {
-        const res = await this.fetch("/api/summary", { method: "POST", headers: { "content-type": "application/json", "x-user-code": this.code() }, body: JSON.stringify(r) });
+        const body = JSON.stringify(onPart ? { ...r, stream: true } : r);
+        const res = await this.fetch("/api/summary", { method: "POST", headers: { "content-type": "application/json", "x-user-code": this.code() }, body });
         if (res.ok) {
-          const summary = (await res.json()) as Summary;
+          const summary = onPart ? await readStream(res, onPart) : ((await res.json()) as Summary);
+          if (!summary) {
+            this.failed.set(k, (this.failed.get(k) ?? 0) + 1);
+            return null;
+          }
           await this.store.putSummary({ key: k, summary });
           this.have.add(k);
           return summary;
@@ -132,5 +142,31 @@ export class Summaries {
     })();
     this.inflight.set(k, p);
     return p;
+  }
+}
+
+/** A streamed answer (NDJSON `SummaryLine`s): the parts to `onPart`, then the notes, or null. */
+async function readStream(res: Response, onPart: (s: Summary) => void): Promise<Summary | null> {
+  if (!res.body) return null;
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buf += dec.decode(value, { stream: !done });
+    const { lines, rest } = takeLines(done ? buf + "\n" : buf);
+    buf = rest;
+    for (const l of lines) {
+      let line: SummaryLine;
+      try {
+        line = JSON.parse(l) as SummaryLine;
+      } catch {
+        continue;
+      }
+      if ("summary" in line) return line.summary;
+      if ("error" in line) return null;
+      onPart(line.part);
+    }
+    if (done) return null;
   }
 }
