@@ -8,7 +8,7 @@
 // places); leaving one not added yet asks first. An edited card is saved when
 // it is left, with Undo on a slip. src/domain/cards.ts turns the draft into
 // events; a picture still drawing then follows the card.
-import { app, back as goBack, go, guardLeaving, hold, keepHoldsNext, sheet, sheetOr, subPage } from "../app";
+import { app, back as goBack, go, guardLeaving, hold, keepHoldsNext, sheetOr, subPage } from "../app";
 import { addEvents, draftOf, duplicates, MEMO_KNOWN, MEMO_TARGET, PICTURE_DETAILS, saveEvents, undoEvents, type CardDraft, type DraftPicture } from "../domain/cards";
 import type { Note } from "../domain/collection";
 import { applyOption, askKey, clean as cleanFill, clearAuto, fillAsk, filledPlace, type FillOption, type FillPlace, type FillRequest, type FillText } from "../domain/fill";
@@ -22,7 +22,7 @@ import { arrowNote, pickWord } from "../ui/pencil";
 import { cutout, cutoutReady } from "../ui/picture";
 import { SketchNote } from "../ui/sketch";
 import { languageOfText } from "../domain/script";
-import { deckFor, languageForm, languagePicker, languages, lastLanguage, openLabel, rememberLanguage, rememberTranslation, translationFor } from "./languages";
+import { deckFor, languagePicker, languages, notStudied, pickLanguage, lastLanguage, openLabel, rememberLanguage, rememberTranslation, translationFor } from "./languages";
 import { yourAiOnWords } from "./yourai";
 import { stickersSheet, stickerTag, type StickerTarget } from "./stickers";
 
@@ -202,14 +202,13 @@ function open(note?: Note, over?: { leave: () => void }): void {
   fromSel.addEventListener("change", () => {
     if (fromSel.value !== NEW_LANG) return setFrom(fromSel.value);
     fromSel.value = from!;
-    const close = sheet(
-      "Add a language",
-      "Add a language",
-      languageForm((l) => {
-        close();
+    // Only the language: the translation's is picked on the card itself.
+    pickLanguage(
+      (l) => {
         setFrom(l);
         front.focus();
-      }),
+      },
+      { title: "Add a language", skip: [from!], suggest: notStudied },
     );
   });
   toSel.addEventListener("change", () => setTo(toSel.value));

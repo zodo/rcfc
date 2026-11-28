@@ -163,12 +163,16 @@ function languageSearch(onPick: (lang: string) => void, skip: () => string[], su
   return { input, chips, render };
 }
 
-/** A sheet to find any language by name. */
-export function pickLanguage(onPick: (lang: string) => void, skip: string[] = []): void {
-  const find = languageSearch((l) => (close(), onPick(l)), () => skip);
+/** A sheet to find any language by name ("Pick a language", or `title`). */
+export function pickLanguage(onPick: (lang: string) => void, o: { title?: string; skip?: string[]; suggest?: () => string[] } = {}): void {
+  const title = o.title ?? "Pick a language";
+  const find = languageSearch((l) => (close(), onPick(l)), () => o.skip ?? [], o.suggest);
   find.input.setAttribute("aria-label", "Search languages"); // on the form it is labelled "I'm learning"
-  const close = sheet("Pick a language", "Pick a language", find.input, find.chips);
+  const close = sheet(title, title, find.input, find.chips);
 }
+
+/** The most studied languages not studied yet: what adding a language offers before anything is typed. */
+export const notStudied = (): string[] => popular().filter((l) => !languages().includes(l));
 
 const OTHER = "other";
 
@@ -203,8 +207,6 @@ export function languageForm(onDone: (lang: string) => void): HTMLElement {
   const last = lastLanguage();
   const to = last ? translationFor(last) : (deviceLanguages()[0] ?? "en");
   const speak = languagePicker("to", to);
-  const studied = languages();
-  // Before anything is typed: the most studied languages not studied yet.
   const find = languageSearch(
     (l) => {
       rememberLanguage(l);
@@ -212,7 +214,7 @@ export function languageForm(onDone: (lang: string) => void): HTMLElement {
       onDone(l);
     },
     () => [speak.value],
-    () => popular().filter((l) => !studied.includes(l)),
+    notStudied,
   );
   speak.addEventListener("change", find.render);
   return h("div", { class: "card-box lang-form" }, h("label", {}, "I speak", speak), h("label", {}, "I'm learning", find.input), find.chips);
