@@ -63,30 +63,30 @@
    buttons stay paper. Pictures are glued on as their pieces (src/domain/paper.ts liftPieces). */
 @media (prefers-color-scheme: dark) {
   :root {
-    --table: #0d1410;
+    --table: #0b100d;
     --on-table: #e7ece4;
     --on-table-muted: #98a597;
     --shadow: 0 0 0;
-    --card: #212a24;
-    --card-known: #2d2a20;
-    --slot: #19201b;
+    --card: #2d3830;
+    --card-known: #463c2a;
+    --slot: #222b25;
     --ink: #e7ece4;
     --muted: #98a597;
     --faint: #75806f;
-    --line: #56604f;
+    --line: #66705f;
     --again: #d4775a;
     --good: #5f9469;
     --easy: #7a9fc4;
     --new: #c99a3e;
     --danger-ink: #e48a70;
     --highlight: rgb(240 200 50 / 0.22);
-    --rule: #33423a;
+    --rule: #3d4c43;
     --margin-rule: #7a4a42;
     --pencil: #a9bba8;
     --printed: rgb(231 236 228 / 0.22);
-    --edge-known: #4b4330;
-    --cream-faint: #857c62;
-    --cream-pencil: #9e936f;
+    --edge-known: #5e5137;
+    --cream-faint: #988d6c;
+    --cream-pencil: #ad9f78;
     --on-sticker: #1b221d;
     --st-yellow: #c9b264;
     --st-yellow-on: #b98b1a;

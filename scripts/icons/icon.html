@@ -25,7 +25,7 @@
 const q = new URLSearchParams(location.search);
 const W = +q.get("w"), H = +q.get("h"), KIND = q.get("kind");
 const S = 1024; // the icon is drawn at this size, then scaled
-const C = { sage: "#a9bfa3", sageDark: "#0d1410", white: "#ffffff", ink: "#26302a", yellow: "#f1d77e", pink: "#f3b5be", blue: "#acd0ec", mint: "#b7e0c2" };
+const C = { sage: "#a9bfa3", sageDark: "#0b100d", white: "#ffffff", ink: "#26302a", yellow: "#f1d77e", pink: "#f3b5be", blue: "#acd0ec", mint: "#b7e0c2" };
 
 function rng(seed) { let s = seed % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 
@@ -153,7 +153,7 @@ function icon(ctx, k) {
 }
 
 // Card colours on the dark table (style.css dark tokens).
-const DARK = { white: "#212a24", ink: "#e7ece4", yellow: "#c9b264", pink: "#c4929a", blue: "#8aa8c0", mint: "#93b59c" };
+const DARK = { white: "#2d3830", ink: "#e7ece4", yellow: "#c9b264", pink: "#c4929a", blue: "#8aa8c0", mint: "#93b59c" };
 
 /**
  * One card of the launch pile, upright, on a transparent canvas with room for
