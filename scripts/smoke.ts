@@ -885,6 +885,10 @@ async function run(s: Browser, url: string) {
   const rest = Number(lefts.split(" ")[1]);
   await s.js(`await new Promise((r) => setTimeout(r, 1700));`); // laid aside
   await shot(s, "study-handfuls");
+  log("the day's first finish on one phone: a slip over Back to the table asks to save the sync code; back puts it off, studying stays");
+  await s.until("the code slip", `document.querySelector(".code-slip.show")?.textContent.includes("kept by one code")`);
+  await s.js(`history.back();`);
+  await s.until("put off, still on the finish", `!document.querySelector(".code-slip") && document.querySelector(".finish")`);
   await s.click(".finish .handful.more");
   await s.until("dealt", `!document.querySelector(".finish") && document.querySelector(".flashcard:not(.leaving)")`);
   const left = await s.text(".study-top");

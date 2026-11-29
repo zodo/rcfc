@@ -4,6 +4,7 @@ import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
 import { cantReach, type SyncStatus } from "../sync";
 import { setOnline, syncOn } from "../online";
+import { codeState, shareCode } from "../savecode";
 import { h, toast } from "../ui/h";
 import { t, tn, uiLang } from "../i18n/i18n";
 
@@ -91,6 +92,24 @@ function paintStatus(el: HTMLElement, st: SyncStatus): void {
   );
 }
 
+/** Whether the code is kept anywhere but here (src/savecode.ts): shared, another phone, or only this one with a way to share it. */
+function savedLine(): HTMLElement {
+  const line = h("p", { class: "pencil-line" });
+  const paint = () =>
+    void codeState(app.store).then(({ saved, phones }) => {
+      if (saved) line.replaceChildren(t("shared {when} ✓", { when: new Date(saved).toLocaleDateString(uiLang(), { dateStyle: "medium" }) }));
+      else if (phones > 1) line.replaceChildren(tn(phones, "on {n} devices ✓"));
+      else
+        line.replaceChildren(
+          t("only on this device so far"),
+          " · ",
+          h("button", { type: "button", class: "link", onclick: () => void shareCode(app.store, app.sync.code).then((how) => how && (how === "copied" && toast(t("Copied. Paste it somewhere other than this device")), paint())) }, t("Share it to yourself")),
+        );
+    });
+  paint();
+  return line;
+}
+
 let joinAsked = false;
 /** The next Settings opens on the code field, to join another device's account (empty Words asks). */
 export function joinNext(): void {
@@ -134,6 +153,7 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
     { class: "stack" },
     h("summary", {}, t("Sync code")),
     h("code", { class: "sync-code" }, formatSyncCode(sync.code)),
+    savedLine(),
     h("p", { class: "muted small" }, t("Whoever has this code can read and change your words, so keep it private.")),
     join,
   );

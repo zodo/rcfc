@@ -317,6 +317,17 @@ const locale: Locale = {
     "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.": {
       other: "この端末の {n} 語はそのアカウントに追加され、これからはこの端末と同期されます。",
     },
+    "Copied. Paste it somewhere other than this device": "コピーしました。この端末以外のどこかに貼り付けてください",
+    "Saved. It's also in Settings": "保存しました。設定にもあります",
+    "Save it": "保存する",
+    "Save your sync code": "同期コードを保存",
+    "Save it somewhere other than this device.": "この端末以外の場所に保存しておきましょう。",
+    "My rcfc words. Open this link on a new phone or computer to get them back: {link}\nCode: {code}\nKeep it private: it opens all your words.": "rcfc の単語。新しいスマホやパソコンでこのリンクを開くと取り戻せます: {link}\nコード: {code}\n人には教えないでください。すべての単語が開けます。",
+    "shared {when} ✓": "{when} に共有 ✓",
+    "only on this device so far": "今のところこの端末だけ",
+    "Share it to yourself": "自分に送る",
+    "{n} days of words now, all kept by one code.": {"other": "もう {n} 日分の単語が、ひとつのコードだけで守られています。"},
+    "on {n} devices ✓": {"other": "{n} 台の端末に ✓"},
   },
 };
 export default locale;

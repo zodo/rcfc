@@ -321,6 +321,17 @@ const locale: Locale = {
     "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.": {
       other: "इस डिवाइस के आपके {n} शब्द हमेशा के लिए उसमें जुड़ जाएँगे, और अब से यह डिवाइस उसके साथ सिंक रहेगा।",
     },
+    "Copied. Paste it somewhere other than this device": "कॉपी हो गया। इसे इस डिवाइस के अलावा कहीं और पेस्ट करें",
+    "Saved. It's also in Settings": "सहेज लिया। यह सेटिंग्स में भी है",
+    "Save it": "सहेजें",
+    "Save your sync code": "अपना सिंक कोड सहेजें",
+    "Save it somewhere other than this device.": "इसे इस डिवाइस के अलावा कहीं और सहेजें।",
+    "My rcfc words. Open this link on a new phone or computer to get them back: {link}\nCode: {code}\nKeep it private: it opens all your words.": "मेरे rcfc शब्द। नए फ़ोन या कंप्यूटर पर इन्हें वापस पाने के लिए यह लिंक खोलें: {link}\nकोड: {code}\nइसे निजी रखें: इससे आपके सारे शब्द खुलते हैं।",
+    "shared {when} ✓": "{when} को शेयर किया ✓",
+    "only on this device so far": "अभी तक सिर्फ़ इसी डिवाइस पर",
+    "Share it to yourself": "ख़ुद को भेजें",
+    "{n} days of words now, all kept by one code.": {"one": "अब तक {n} दिन के शब्द, सब एक ही कोड से जुड़े।", "other": "अब तक {n} दिन के शब्द, सब एक ही कोड से जुड़े।"},
+    "on {n} devices ✓": {"one": "{n} डिवाइस पर ✓", "other": "{n} डिवाइस पर ✓"},
   },
 };
 export default locale;

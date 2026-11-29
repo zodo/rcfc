@@ -357,7 +357,7 @@ No sign-in. The user code is the account: whoever holds it can read and write th
 - **New device.** Settings shows a QR code of `https://<app>/#k=<code>` plus the code as text. Scanning the QR, opening the link or typing the code joins that account: this device's events are pushed to it and everything is pulled. The `#` fragment never reaches the server logs.
 - **Asked first.** A link or a typed code always opens a sheet over Settings before joining, on an empty device too, so someone else's link never switches an account silently: how many words that account has, that this device's words go into it for good, and to join only an account that's yours, since whoever has the code sees and changes everything. Keeping my words (or back) leaves this device as it was. Not built: going back to the old account after joining (its code is forgotten; its words stay on the server).
 - **Requests.** Every sync, picture and speech call sends `X-User-Code`; the Worker uses it as the partition key.
-- **Lost code.** Data is unrecoverable if every device and the code are lost. Not built: showing the code once at first launch with a prompt to save it.
+- **Lost code.** Data is unrecoverable if every device and the code are lost. So once one device alone holds 3 days of words (syncing, synced once, 30 words, reviews from no other device; the connector's don't count; a computer counts like a phone), the day's first finish in study ("Done for today", just finished) has a slip of card stock lying over "Back to the table" (`src/savecode.ts`, study.ts `askCode`): "N days of words now, all kept by one code. Save it somewhere other than this device." **Save it** shares the pairing link and the code through the share sheet (Notes, a password manager, a message to yourself), else copies them; shared, it never asks again. **Not now** or back puts it off for a month; Enter does nothing while it lies there; studying on (a handful, today's cards again) takes it away unanswered, so the next finish asks again. Not at first launch: there is nothing to lose yet. Settings, under the code: "only on this device so far · Share it to yourself", else "shared <date> ✓" or "on N devices ✓".
 - **Abuse guard.** Only the shared daily picture budget and monthly speech budget exist. Not built: a per-IP rate limit on new codes and on the AI endpoints, and a per-user storage cap in R2.
 
 No encryption at rest beyond what Cloudflare provides; acceptable for about 3 users.
@@ -386,7 +386,7 @@ RWKV goes first because it is the reason for the project and the biggest unknown
 5. **Piles, stickers, no decks.** Done (see [Piles, labels and languages](#piles-labels-and-languages)).
 6. **Nice-to-haves.** Your AI (import and bulk changes through the user's own chat) designed. Not built: Anki import, stats and calibration charts, WebGPU.
 
-**Not built yet**, besides the above: iPhone haptics (Android vibrates; iOS needs the iOS 18 switch-checkbox trick); recurrent states on disk (see RWKV in Wasm, Known limit); the save-your-code prompt and the abuse guard (see Identity and pairing).
+**Not built yet**, besides the above: iPhone haptics (Android vibrates; iOS needs the iOS 18 switch-checkbox trick); recurrent states on disk (see RWKV in Wasm, Known limit); the abuse guard (see Identity and pairing).
 
 **Risks**
 

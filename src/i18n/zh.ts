@@ -315,6 +315,17 @@ const locale: Locale = {
     "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.": {
       other: "这台设备上的 {n} 个单词会永久加入它，从现在起这台设备与它保持同步。",
     },
+    "Copied. Paste it somewhere other than this device": "已复制。粘贴到这台设备以外的地方",
+    "Saved. It's also in Settings": "已保存。设置里也能找到",
+    "Save it": "保存",
+    "Save your sync code": "保存你的同步码",
+    "Save it somewhere other than this device.": "把它存到这台设备以外的地方。",
+    "My rcfc words. Open this link on a new phone or computer to get them back: {link}\nCode: {code}\nKeep it private: it opens all your words.": "我的 rcfc 单词。在新手机或电脑上打开这个链接即可找回：{link}\n同步码：{code}\n不要告诉别人：它能打开你所有的单词。",
+    "shared {when} ✓": "{when} 已分享 ✓",
+    "only on this device so far": "目前只在这台设备上",
+    "Share it to yourself": "发给自己",
+    "{n} days of words now, all kept by one code.": {"other": "已经学了 {n} 天的单词，全都只靠一个同步码保存。"},
+    "on {n} devices ✓": {"other": "在 {n} 台设备上 ✓"},
   },
 };
 export default locale;

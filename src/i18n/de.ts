@@ -322,6 +322,17 @@ const locale: Locale = {
       one: "Dein {n} Wort auf diesem Gerät kommt für immer dazu, und das Gerät bleibt ab jetzt mit dem Konto synchron.",
       other: "Deine {n} Wörter auf diesem Gerät kommen für immer dazu, und das Gerät bleibt ab jetzt mit dem Konto synchron.",
     },
+    "Copied. Paste it somewhere other than this device": "Kopiert. Füge ihn irgendwo außerhalb dieses Geräts ein",
+    "Saved. It's also in Settings": "Gespeichert. Er steht auch in den Einstellungen",
+    "Save it": "Speichern",
+    "Save your sync code": "Speichere deinen Sync-Code",
+    "Save it somewhere other than this device.": "Speichere ihn woanders als auf diesem Gerät.",
+    "My rcfc words. Open this link on a new phone or computer to get them back: {link}\nCode: {code}\nKeep it private: it opens all your words.": "Meine rcfc-Wörter. Öffne diesen Link auf einem neuen Handy oder Computer, um sie zurückzubekommen: {link}\nCode: {code}\nGib ihn nicht weiter: Er öffnet alle deine Wörter.",
+    "shared {when} ✓": "geteilt am {when} ✓",
+    "only on this device so far": "bisher nur auf diesem Gerät",
+    "Share it to yourself": "An dich selbst senden",
+    "{n} days of words now, all kept by one code.": {"one": "Schon {n} Tag Wörter, alle an einem einzigen Code.", "other": "Schon {n} Tage Wörter, alle an einem einzigen Code."},
+    "on {n} devices ✓": {"one": "auf {n} Gerät ✓", "other": "auf {n} Geräten ✓"},
   },
 };
 export default locale;

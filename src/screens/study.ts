@@ -26,6 +26,7 @@ import type { EntityId } from "../domain/ids";
 import { pileLabel } from "../domain/labels";
 import type { Draw } from "../domain/piles";
 import { AHEAD } from "../pictures";
+import { codeDue, putOff, shareCode } from "../savecode";
 import { StudySession } from "../session";
 import { Body, type Pose } from "../ui/body";
 import { CHECK_DRAWN, checks } from "../ui/checks";
@@ -312,11 +313,65 @@ class Table {
       fin.append(tap, note);
     }
     if (fresh && done) setTimeout(() => haptic("double"), CHECK_DRAWN);
+    if (fresh && done && !rounds) void this.askCode();
     setKeys((e) => {
-      if (e.key !== "Enter") return;
+      if (e.key !== "Enter" || this.codeSlip) return;
       e.preventDefault();
       go.home();
     });
+  }
+
+  private codeSlip: { el: HTMLElement; release: () => void } | null = null;
+
+  /**
+   * The day's first finish, on one phone that hasn't saved its sync code
+   * (src/savecode.ts): a slip lies over "Back to the table" until it's saved
+   * or put off (back too). Studying on takes it away unanswered.
+   */
+  private async askCode(): Promise<void> {
+    const due = await codeDue(app.store);
+    if (!due || !this.el.isConnected || this.codeSlip || !this.controls.querySelector(".big")) return;
+    const off = (unhold: boolean) => {
+      if (this.codeSlip?.el !== el) return;
+      this.codeSlip = null;
+      if (unhold) release();
+      el.classList.remove("show");
+      setTimeout(() => el.remove(), 250);
+    };
+    const save = h(
+      "button",
+      {
+        type: "button",
+        class: "primary",
+        onclick: () =>
+          void shareCode(app.store, app.sync.code).then((how) => {
+            if (!how) return; // closed without sharing: the slip stays
+            toast(how === "copied" ? t("Copied. Paste it somewhere other than this device") : t("Saved. It's also in Settings"));
+            off(true);
+          }),
+      },
+      t("Save it"),
+    );
+    const later = h("button", { type: "button", class: "link", onclick: () => (void putOff(app.store), off(true)) }, t("Not now"));
+    const el = h(
+      "div",
+      { class: "code-slip", role: "dialog", "aria-label": t("Save your sync code") },
+      h("p", {}, tn(due.days, "{n} days of words now, all kept by one code."), " ", t("Save it somewhere other than this device.")),
+      h("div", { class: "code-acts" }, later, save),
+    );
+    const release = hold(() => (void putOff(app.store), off(false)));
+    this.codeSlip = { el, release };
+    this.controls.append(el);
+    setTimeout(() => el.classList.add("show"), CHECK_DRAWN);
+  }
+
+  /** Studying goes on: the slip goes, asked again next time. */
+  private dropCode(): void {
+    const c = this.codeSlip;
+    if (!c) return;
+    this.codeSlip = null;
+    c.release();
+    c.el.remove();
   }
 
   private dealing = false;
@@ -549,6 +604,7 @@ class Table {
     const again = h("button", { class: "rate r1", onclick: () => answer(-1) }, t("Again"));
     const gotIt = h("button", { class: "rate r3", onclick: () => answer(1) }, t("Got it"));
     const ratings = h("div", { class: "ratings two tabbed" }, again, tab, gotIt);
+    this.dropCode();
     this.controls.replaceChildren(reveal);
     this.controls.classList.remove("pocketing");
 

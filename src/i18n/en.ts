@@ -39,6 +39,8 @@ const locale: Locale = {
       one: "Your {n} word on this device is added to it for good, and this device stays in step with it from now on.",
       other: "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.",
     },
+    "{n} days of words now, all kept by one code.": {"one": "{n} day of words now, all kept by one code.", "other": "{n} days of words now, all kept by one code."},
+    "on {n} devices ✓": {"one": "on {n} device ✓", "other": "on {n} devices ✓"},
   },
 };
 export default locale;

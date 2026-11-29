@@ -352,6 +352,17 @@ const locale: Locale = {
       many: "Ваші {n} слів з цього пристрою додадуться туди назавжди, і надалі пристрій синхронізуватиметься з цим акаунтом.",
       other: "Ваші {n} слова з цього пристрою додадуться туди назавжди, і надалі пристрій синхронізуватиметься з цим акаунтом.",
     },
+    "Copied. Paste it somewhere other than this device": "Скопійовано. Вставте кудись поза цим пристроєм",
+    "Saved. It's also in Settings": "Збережено. Код є і в Налаштуваннях",
+    "Save it": "Зберегти",
+    "Save your sync code": "Збережіть код синхронізації",
+    "Save it somewhere other than this device.": "Збережіть його десь, окрім цього пристрою.",
+    "My rcfc words. Open this link on a new phone or computer to get them back: {link}\nCode: {code}\nKeep it private: it opens all your words.": "Мої слова в rcfc. Відкрийте це посилання на новому телефоні чи комп’ютері, щоб повернути їх: {link}\nКод: {code}\nНікому не давайте: він відкриває всі ваші слова.",
+    "shared {when} ✓": "надіслано {when} ✓",
+    "only on this device so far": "поки що тільки на цьому пристрої",
+    "Share it to yourself": "Надіслати собі",
+    "{n} days of words now, all kept by one code.": {"one": "Уже {n} день слів, і всі тримаються на одному коді.", "few": "Уже {n} дні слів, і всі тримаються на одному коді.", "many": "Уже {n} днів слів, і всі тримаються на одному коді.", "other": "Уже {n} дня слів, і всі тримаються на одному коді."},
+    "on {n} devices ✓": {"one": "на {n} пристрої ✓", "few": "на {n} пристроях ✓", "many": "на {n} пристроях ✓", "other": "на {n} пристроях ✓"},
   },
 };
 export default locale;
