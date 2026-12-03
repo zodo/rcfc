@@ -841,7 +841,7 @@ header.top.sub .back svg {
   left: -8px;
   right: -8px;
   max-width: none;
-  top: 50%;
+  top: calc(50% + var(--thick, 0px) / 2); /* the middle of the whole deck, its edges below the top card included */
   translate: 0 -50%;
   z-index: 1;
   justify-content: center;
@@ -3387,6 +3387,7 @@ html.sum-zoom body {
   grid-template-rows: minmax(0, 1fr) 40px minmax(0, 1fr);
   place-items: center;
   gap: 0;
+  padding-top: calc(10px + var(--thick, 0px)); /* its middle row on the band */
 }
 .bundle .pile-top > :first-child {
   grid-row: 1;
