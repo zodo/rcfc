@@ -701,7 +701,7 @@ async function run(s: Browser, url: string) {
   await s.click(".pile-sheet button", "Delete sticker");
   await s.until("deleted", `![...document.querySelectorAll(".chip.sticker")].some((c) => c.textContent === "trips")`);
   await s.click("nav .nav-item", "Study");
-  await s.until("sticker piles", `[...document.querySelectorAll(".pile-name")].map((e) => e.textContent).join() === "Spanish,German,animals,kitchen,New pile"`);
+  await s.until("sticker piles", `[...document.querySelectorAll(".pile-cell")].map((e) => e.querySelector(".pile-band, .pile-name")?.textContent).join() === "Spanish,German,animals,kitchen,New pile"`);
   await shot(s, "table-stickers");
   await s.click("button[aria-label='Study kitchen']");
   await s.until("studying kitchen", `document.querySelector(".flashcard") && !document.querySelector(".table")`);
@@ -866,7 +866,7 @@ async function run(s: Browser, url: string) {
   await s.click(".pv-actions button.secondary", "Throw away");
   await s.until("Words again", `!document.querySelector(".pv-list") && document.querySelector(".list button.word")`);
 
-  log("a sticker's pile: every word of the sticker once, answered cards go crosswise under it; finished, nothing more to deal");
+  log("a sticker's pile: every word, both sides: Got it turns a card over under the pile, crosswise once both sides are done; finished, nothing more to deal");
   await s.click(".chip.new-sticker");
   await s.type(".pile-sheet input[name=sticker]", "big");
   await s.click(".pile-sheet button[type=submit]", "Make sticker");
@@ -877,7 +877,9 @@ async function run(s: Browser, url: string) {
   await s.click("nav .nav-item", "Study");
   await s.click("button[aria-label='Study big']");
   await s.until("all 12 in the pile", `/\\b12 left|New word/.test(document.querySelector(".study-top")?.textContent ?? "")`);
-  await answerUntilDone(s, 3); // the third answered Got it too
+  await answerUntilDone(s, 3); // Got it, Got it, Got it: each turned over under the pile, none crosswise
+  await s.until("still 12, none crosswise", `/\\b12 left|New word/.test(document.querySelector(".study-top")?.textContent ?? "") && !document.querySelector(".crossed .cross-sheet")`);
+  await answerUntilDone(s, 24); // both sides gone through: crosswise once a word is done
   await s.until("crosswise under the pile", `document.querySelectorAll(".crossed .cross-sheet").length >= 2`);
   await s.js(`await new Promise((r) => setTimeout(r, 800));`); // the last one slides in
   await shot(s, "study-crossed");

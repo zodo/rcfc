@@ -8,6 +8,9 @@
 //    past the rollover too, until answered right); the top card and the one
 //    peeked under it are fixed by the session (src/session.ts).
 // 4. Got it or Easy puts the card in the done tray for the day, in every pile.
+// 5. One card per word: a language's pile deals one side of a word a day (its
+//    answer shows the other side's); a sticker's pile is every word, both
+//    sides: Got it on one side turns the card over under the pile.
 //
 // Everything here is derived from the log, so it syncs. Pure: a function of
 // the folded collection, predictions and a clock.
@@ -25,8 +28,6 @@ export const PILE_MIN = 10;
 export const PILE_MAX = 50;
 /** Cards "more" deals. */
 export const MORE = 10;
-/** A face is not drawn this soon after its twin was answered (its answer was just on screen). */
-export const TWIN_GAP_MS = 3_600_000;
 
 /** The pile of every word in one studied language, whatever its translations are in. */
 export function languagePile(lang: string): string {
@@ -96,8 +97,11 @@ export interface PileInput {
   /** Piles whose new words don't count toward the limit (sticker piles the user asked for more today). */
   notCounted?: ReadonlySet<string>;
   /**
-   * Draw every word once, weakest first, due or not and done today or not
-   * (those last): a sticker pile after "10 more" or "All N". One face per word.
+   * A sticker's pile: every word, one card each, both sides. Words not touched
+   * today on top, hardest first, the harder side up (a side never seen is the
+   * hardest); a card answered turns over under the pile (Got it, its other
+   * side still to go) or goes under as it lies (Again), until both sides were
+   * got right from this pile today. No size, nothing carried to the next day.
    */
   wide?: boolean;
   /** Words on top of another pile: not drawn here unless nothing else is left. */
@@ -125,8 +129,8 @@ export class PileView {
   private readonly doneToday = new Set<EntityId>();
   /** The pile's words, without cards tucked under other piles. */
   private readonly source: readonly Card[];
-  /** Wide: words answered right from this pile since the latest "All N" (today, without one). */
-  private taken?: Set<EntityId>;
+  /** Wide: today's order, one card per word left (its side up), top first. */
+  private order?: Card[];
 
   constructor(private i: PileInput) {
     const { col, pile, clock } = i;
@@ -138,7 +142,7 @@ export class PileView {
     if (d?.closed) this.slots = d.closed.n + (d.more - d.closed.more);
     this.completed = doneFromPile(col, pile, clock.rolloverHour, this.today).get(this.today) ?? new Set();
     const tucked: Card[] = [];
-    for (const c of this.source) {
+    for (const c of i.wide ? [] : this.source) {
       if (c.last_review_ts === undefined) continue;
       if (c.last_rating === 1 && c.last_pile === pile) tucked.push(c);
       else if (c.last_rating! >= 2 && this.dayOf(c.last_review_ts) === this.today) this.doneToday.add(c.id);
@@ -159,7 +163,7 @@ export class PileView {
    * held), or undefined when it was drawn to the end of its deal, or already closed.
    */
   closing(): number | undefined {
-    if (!this.dealt || this.freshSlots === 0) return undefined;
+    if (this.i.wide || !this.dealt || this.freshSlots === 0) return undefined;
     return this.completed.size + this.waitingOpen;
   }
 
@@ -183,12 +187,14 @@ export class PileView {
 
   /** Cards left in the pile (the visible top card included). Before today's deal: what a deal would give. */
   left(): number {
+    if (this.i.wide) return this.wideOrder().length;
     if (!this.dealt) return this.dealSize();
     return Math.min(this.freshSlots, this.available()) + this.waiting.size;
   }
 
   /** What dealing now would put in the pile: waiting cards plus cards to draw, up to the size. */
   dealSize(): number {
+    if (this.i.wide) return this.wideOrder().length;
     return Math.min(this.i.size, this.waiting.size + this.available());
   }
 
@@ -205,68 +211,70 @@ export class PileView {
     return newQueue(this.i.col, this.i.clock, this.i.newLimit, this.source, this.i.notCounted);
   }
 
-  /** Words answered right from this pile since the latest "All N", or today. */
-  private takenNotes(): Set<EntityId> {
-    if (this.taken) return this.taken;
-    const { col, pile } = this.i;
-    const since = col.deals.get(pile)?.get(this.today)?.allTs;
-    this.taken = new Set();
-    if (since === undefined) for (const id of this.completed) this.taken.add(col.cards.get(id)!.note_id);
-    else
-      for (let k = col.reviews.length - 1; k >= 0 && col.reviews[k].ts >= since; k--) {
-        const r = col.reviews[k];
-        if (r.payload.pile === pile && r.payload.rating >= 2) this.taken.add(r.payload.note_id);
-      }
-    return this.taken;
-  }
-
-  /**
-   * Wide: one face per word not taken yet and not waiting under the pile, the
-   * one needing the user most (a studied face, weakest first; else its new
-   * face). Words not done today first, studied before new; then done ones.
-   */
-  private wideCards(fits: (c: Card) => boolean = () => true): Card[] {
-    const { col, clock, preds } = this.i;
-    const taken = this.takenNotes();
-    const fresh = newQueue(col, clock, Infinity, this.source);
-    const freshIds = new Set(fresh.map((c) => c.id));
-    const newRank = new Map(fresh.map((c, k) => [c.id, k]));
+  /** Wide: the pile today, one card per word not got right both ways from it, top first. */
+  private wideOrder(): Card[] {
+    if (this.order) return this.order;
+    const { col, pile, clock, preds } = this.i;
+    // The last answer from this pile today, per card.
+    const last = new Map<EntityId, number>();
+    for (let k = col.reviews.length - 1; k >= 0; k--) {
+      const r = col.reviews[k];
+      if (this.dayOf(r.ts) < this.today - 1) break;
+      if (r.payload.pile !== pile || studyDay(r.ts, r.payload.tz_offset_min, clock.rolloverHour) !== this.today) continue;
+      if (!last.has(r.payload.card_id)) last.set(r.payload.card_id, r.ts);
+    }
     const byNote = new Map<EntityId, Card[]>();
-    const held = new Set<EntityId>();
-    for (const c of this.source) {
-      if (this.waiting.has(c.id)) held.add(c.note_id);
-      if (!fits(c) || !(c.reviews > 0 ? preds.has(c.id) : freshIds.has(c.id))) continue;
-      const list = byNote.get(c.note_id) ?? [];
-      list.push(c);
-      byNote.set(c.note_id, list);
+    for (const c of this.source) byNote.set(c.note_id, [...(byNote.get(c.note_id) ?? []), c]);
+    const hardness = (c: Card) => (c.reviews === 0 ? -1 : (preds.get(c.id) ?? 0));
+    const fresh: { card: Card; key: number; face: number }[] = [];
+    const under: { card: Card; ts: number }[] = [];
+    for (const faces of byNote.values()) {
+      const open = faces.filter((c) => !this.completed.has(c.id));
+      if (!open.length) continue;
+      const answered = faces.filter((c) => last.has(c.id));
+      if (!answered.length) {
+        const card = open.sort((a, b) => hardness(a) - hardness(b) || (a.template === "forward" ? -1 : 1))[0];
+        fresh.push({ card, key: hardness(card), face: card.template === "forward" ? 0 : 1 });
+        continue;
+      }
+      // Touched today: under the pile since its latest answer, the side still to go up (the one answered Again last, else the other).
+      const ts = Math.max(...answered.map((c) => last.get(c.id)!));
+      const card = open.filter((c) => last.has(c.id)).sort((a, b) => last.get(b.id)! - last.get(a.id)!)[0] ?? open[0];
+      under.push({ card, ts });
     }
-    const ranked: { card: Card; key: [number, number] }[] = [];
-    for (const [note, faces] of byNote) {
-      if (taken.has(note) || held.has(note)) continue;
-      const open = faces.filter((c) => !this.doneToday.has(c.id));
-      const pool = open.length ? open : faces;
-      const studied = pool.filter((c) => c.reviews > 0).sort((a, b) => preds.get(a.id)! - preds.get(b.id)!);
-      const card = studied[0] ?? pool[0];
-      const group = open.length ? 0 : 2;
-      ranked.push({ card, key: card.reviews > 0 ? [group, preds.get(card.id)!] : [group + 1, newRank.get(card.id) ?? 0] });
-    }
-    return ranked.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]).map((r) => r.card);
+    fresh.sort((a, b) => a.key - b.key || a.face - b.face);
+    under.sort((a, b) => a.ts - b.ts);
+    this.order = [...fresh.map((f) => f.card), ...under.map((u) => u.card)];
+    return this.order;
   }
 
-  /** Cards that could be drawn into the pile now: due ones, then new words, not within the twin gap; wide, every word once. */
+  /** Wide: the next card under the visible ones; words on top of other piles only when nothing else is left. */
+  private wideNext(visible: readonly EntityId[], face?: CardTemplate): Draw | null {
+    const notes = new Set(visible.map((id) => this.i.col.cards.get(id)?.note_id));
+    const cards = this.wideOrder().filter((c) => !notes.has(c.note_id));
+    const avoid = this.i.avoid;
+    const c =
+      (face && cards.find((c) => c.template === face && !avoid?.has(c.note_id))) ??
+      cards.find((c) => !avoid?.has(c.note_id)) ??
+      (face && cards.find((c) => c.template === face)) ??
+      cards[0];
+    return c ? this.draw(c.id, c.reviews > 0 ? "due" : "new") : null;
+  }
+
+  /** Cards that could be drawn into the pile now: due ones, then new words, one side of a word a day; wide, every word left. */
   available(): number {
-    if (this.i.wide) return this.wideCards().length;
+    if (this.i.wide) return this.wideOrder().length;
     let n = 0;
-    for (const d of this.dueCards()) if (!this.twinHot(d.card)) n++;
-    for (const c of this.newCards()) if (!this.twinHot(c)) n++;
+    for (const d of this.dueCards()) if (!this.twinToday(d.card)) n++;
+    for (const c of this.newCards()) if (!this.twinToday(c)) n++;
     return n;
   }
 
-  /** Whether a sibling of this card was answered within the twin gap. */
-  private twinHot(c: Card): boolean {
+  /** Whether the word's other side was answered today (in any pile): its answer was this side's. */
+  private twinToday(c: Card): boolean {
     for (const id of this.i.col.cardsByNote.get(c.note_id) ?? []) {
       const s = this.i.col.cards.get(id);
-      if (id !== c.id && s?.last_review_ts !== undefined && this.i.clock.now - s.last_review_ts < TWIN_GAP_MS) return true;
+      if (id !== c.id && s?.last_review_ts !== undefined && this.dayOf(s.last_review_ts) === this.today) return true;
     }
     return false;
   }
@@ -279,6 +287,7 @@ export class PileView {
    * colour), unless no card of that colour is left.
    */
   next(visible: readonly EntityId[] = [], face?: CardTemplate): Draw | null {
+    if (this.i.wide) return this.wideNext(visible, face);
     if (face) return this.pick(visible, (c) => c.template === face) ?? this.pick(visible, () => true);
     return this.pick(visible, () => true);
   }
@@ -295,7 +304,7 @@ export class PileView {
       // Words on top of other piles only when nothing else is left.
       for (const spare of avoid?.size ? [true, false] : [false]) {
         const free = (c: Card) => !vis.has(c.id) && !notes.has(c.note_id) && fits(c) && !(spare && avoid!.has(c.note_id));
-        const chosen = this.choose(free, fits);
+        const chosen = this.choose(free);
         if (chosen) return chosen;
       }
     }
@@ -303,23 +312,12 @@ export class PileView {
     return again === undefined ? null : this.draw(again, "again");
   }
 
-  /**
-   * A card chosen now: due ones weakest first, then new words, never a face
-   * whose twin was answered within the hour (it came straight back as "one more
-   * word" at a pile's end); wide, every word once, such twins last.
-   */
-  private choose(free: (c: Card) => boolean, fits: (c: Card) => boolean): Draw | null {
-    if (this.i.wide) {
-      const cards = this.wideCards(fits).filter(free);
-      const c = cards.find((c) => !this.twinHot(c)) ?? cards[0];
-      return c ? this.draw(c.id, c.reviews > 0 ? "due" : "new") : null;
-    }
-    const due = this.dueCards().filter((d) => free(d.card));
-    const cool = due.find((d) => !this.twinHot(d.card));
-    if (cool) return { card: cool.card.id, kind: "due", p: cool.p };
-    const fresh = this.newCards().filter(free);
-    const coolNew = fresh.find((c) => !this.twinHot(c));
-    return coolNew ? { card: coolNew.id, kind: "new" } : null;
+  /** A card chosen now: due ones weakest first, then new words, never a side whose other side was answered today. */
+  private choose(free: (c: Card) => boolean): Draw | null {
+    const due = this.dueCards().find((d) => free(d.card) && !this.twinToday(d.card));
+    if (due) return { card: due.card.id, kind: "due", p: due.p };
+    const fresh = this.newCards().find((c) => free(c) && !this.twinToday(c));
+    return fresh ? { card: fresh.id, kind: "new" } : null;
   }
 
   private draw(id: EntityId, kind: DrawKind): Draw {
@@ -327,9 +325,25 @@ export class PileView {
     return p === undefined ? { card: id, kind } : { card: id, kind, p };
   }
 
-  /** Whether a card on screen can no longer lie there: done for today (wide: its word answered right from this pile since "All"). */
+  /** Whether a card on screen can no longer lie there: done for today (wide: got right from this pile today). */
   isDone(id: EntityId): boolean {
-    if (!this.i.wide) return this.doneToday.has(id);
-    return this.takenNotes().has(this.i.col.cards.get(id)?.note_id ?? 0);
+    return this.i.wide ? this.completed.has(id) : this.doneToday.has(id);
+  }
+
+  /** Wide: whether Got it on this card turns it over under the pile (its other side still to go today). */
+  turnsOver(id: EntityId): boolean {
+    if (!this.i.wide) return false;
+    const c = this.i.col.cards.get(id);
+    return this.source.some((o) => o.note_id === c?.note_id && o.id !== id && !this.completed.has(o.id));
+  }
+
+  /** Wide: of `cards` (in answer order), the words got right both ways from this pile today, one card each: the side answered last. */
+  wordsDone(cards: EntityId[]): EntityId[] {
+    if (!this.i.wide) return cards;
+    const left = new Set(this.wideOrder().map((c) => c.note_id));
+    const note = (id: EntityId) => this.i.col.cards.get(id)?.note_id ?? 0;
+    const lastOf = new Map<EntityId, number>();
+    cards.forEach((id, k) => lastOf.set(note(id), k));
+    return cards.filter((id, k) => !left.has(note(id)) && lastOf.get(note(id)) === k);
   }
 }

@@ -195,7 +195,7 @@ describe("piles", () => {
     expect(t.next()!.pick).toMatchObject({ card: first, kind: "again" });
   });
 
-  it("does not draw a face within an hour of its twin", async () => {
+  it("deals one side of a word a day", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
     await d.deck(3);
@@ -206,18 +206,20 @@ describe("piles", () => {
     const s = await sitting(d);
     const order = await run(s);
     await s.closing; // recorded that it ran out
-    // One face per word: the other one, just answered, would come straight back as "one more word".
+    // One side per word: the other one's answer was just on screen.
     expect(order).toHaveLength(3);
     expect(new Set(order.map((w) => w.replace("'", ""))).size).toBe(3);
-    // The pile ran out with slots unused: it stays finished today, even once the twins cool down.
+    // The pile ran out with slots unused: it stays finished today, and more finds nothing.
     clock.advance(2 * HOUR);
     const later = await sitting(d);
     expect(later.view().left()).toBe(0);
     expect(later.next()).toBeNull();
-    // More still deals them.
-    expect(later.moreCount()).toBe(3);
-    await later.more();
-    expect(await run(later)).toHaveLength(3);
+    expect(later.moreCount()).toBe(0);
+    // The other sides come the next day.
+    clock.advance(DAY);
+    const next = await run(await sitting(d));
+    expect(next).toHaveLength(3);
+    for (const w of next) expect(order).not.toContain(w);
   });
 
   it("cards under the top keep the colour their edge showed", async () => {
@@ -228,10 +230,10 @@ describe("piles", () => {
     clock.advance(DAY);
     await run(await sitting(d)); // cream sides the next day
     clock.advance(30 * DAY); // both sides of every word due
-    // Half the words' white sides answered elsewhere a while ago: their cream sides make a mixed pile.
+    // Half the words' white sides answered elsewhere the day before: their cream sides make a mixed pile.
     const fronts = [...d.store.col.cards.values()].filter((c) => c.template === "forward").slice(0, 8);
     for (const c of fronts) await d.store.answer(c, 3, 1000);
-    clock.advance(2 * HOUR);
+    clock.advance(DAY);
     const s = await sitting(d);
     let n = s.next()!;
     let faces = s.faces(5);

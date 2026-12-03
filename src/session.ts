@@ -70,10 +70,10 @@ export class StudySession {
 
   /**
    * The pile as it lies today. A language's pile is the schedule: due words
-   * weakest first, then new words within the day's limit, as many as its size.
-   * A sticker's pile is outside it: every word of the sticker once a day, weakest
-   * recall first (done today last), its new words free; it takes nothing from its
-   * language's pile, whose new-word limit doesn't count them. `asking`: as if
+   * weakest first, then new words within the day's limit, as many as its size,
+   * one side of a word a day. A sticker's pile is outside it: every word of the
+   * sticker, both sides, hardest first (src/domain/piles.ts `wide`); its new
+   * words don't count toward the language's limit. `asking`: as if
    * "more" were asked now (a language's pile may go MORE new words past today's limit).
    */
   view(asking = false): PileView {
@@ -273,6 +273,7 @@ export class StudySession {
 
   /** Cards "more" would deal now (0 = nothing left to draw). A sticker pile deals its weakest words, due or not. */
   moreCount(): number {
+    if (this.label !== undefined) return 0; // a sticker's pile is all its words
     return Math.min(MORE, this.view(true).available());
   }
 
@@ -282,6 +283,11 @@ export class StudySession {
     const v = this.view(true);
     const n = Math.min(MORE, v.available());
     if (n > 0) await this.deal(v.today, n, true);
+  }
+
+  /** Whether Got it on this card turns it over under the pile instead of putting it crosswise (a sticker's, its other side still to go). */
+  turnsOver(card: EntityId): boolean {
+    return !this.replay() && this.view().turnsOver(card);
   }
 
   /** A sticker pile's words, all of them (none: its spot is printed empty). */
@@ -296,7 +302,7 @@ export class StudySession {
    * from it, less those gathered up again and still to go through.
    */
   crossed(): EntityId[] {
-    const done = this.doneToday();
+    const done = this.view().wordsDone(this.doneToday());
     const replay = this.replay();
     return replay ? done.filter((id) => !replay.includes(id)) : done;
   }

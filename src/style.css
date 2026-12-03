@@ -834,6 +834,18 @@ header.top.sub .back svg {
 .pile-name .sticker {
   font-size: 18px;
 }
+/* a sticker's pile is a bundle (home.ts): its sticker wrapped round it as a band, the name on it */
+.pile-band.sticker {
+  position: absolute;
+  left: -9px;
+  right: -9px;
+  top: 70%;
+  z-index: 1;
+  justify-content: center;
+  padding: 4px 10px 6px;
+  font-size: 17px;
+  transform: rotate(-3deg);
+}
 /* a finished pile: the spot, and a pencil check once something was done */
 .spot.finished {
   display: grid;

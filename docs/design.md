@@ -279,9 +279,9 @@ What "needs the user most" means:
 | Pile | Cards it draws |
 | --- | --- |
 | Language | Words below target recall now, weakest first; then new words, only into space left after due words, at most 10 a day per studied language |
-| Sticker | Outside the schedule (Dec 3, 2026: the language's pile is the schedule; a sticker is for going over its words): every word of the sticker once a day, any language, one face each, due or not, weakest recall first, words done today in any pile last; new words too, never counted toward a language's 10. No size and no "more". Before, a sticker pile was dealt like a language's and shared its words and new-word limit, so studying one moved the other's counts. |
+| Sticker | Outside the schedule (Dec 3, 2026: the language's pile is the schedule; a sticker is for going over its words): every word of the sticker, any language, one card each, both sides. Words not touched today lie on top, hardest first, the harder side up (a side never seen is the hardest). Got it turns the card over under the pile while its other side is still to go; Again puts it under as it lies; got right both ways, it is done and lies crosswise. New words too, never counted toward a language's 10. On the table a bundle, held by its sticker as a band. No size and no "more". Before, a sticker pile was dealt like a language's and shared its words and new-word limit, so studying one moved the other's counts. |
 
-- A face is not drawn within an hour of its twin being answered (it would be a free point and teach the model a false strength), unless nothing else is left. A new word's second face starts on a later day.
+- One side of a word a day in a language's pile: a face is not drawn on a day its twin was answered, in any pile (Dec 3, 2026; before, an hour). Its answer was this side's, so it would be a free point and teach the model a false strength. The other side comes on a later day.
 - No two piles show the same word on top, unless the word is all a pile has left. If a pile's top card gets done in another pile, the next card comes up.
 - A card answered Again lies under that pile. Its language's pile draws it too when it is due: that pile is the schedule.
 - "10 more" (a handful in study, or from the spot) raises the new-word limit of a language's pile by what it deals.

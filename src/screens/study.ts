@@ -863,11 +863,14 @@ class Table {
       haptic(dir === -1 ? "double" : "thud");
       ink(dir === 2 ? 0 : dir * 200, dir === 2 ? -400 : 0);
       const duration = Math.min(performance.now() - shownAt, 120_000);
-      if (dir === -1) {
+      // A sticker's card got right with its other side still to go: under the pile as it lies, turned over.
+      const under = dir === -1 || s.turnsOver(card.id);
+      if (under) {
         // Back under the pile: out to the side, then tucked beneath, into the bottom spot.
         const bottom = this.n + this.left;
         const to = this.pose(bottom);
-        body.spring({ x: -body.w * 0.78, y: body.y + 6, r: body.r - 7, lift: 1 }, { k: 520, c: 34 });
+        const side = dir === -1 ? -1 : 1;
+        body.spring({ x: side * body.w * 0.78, y: body.y + 6, r: body.r + side * 7, lift: 1 }, { k: 520, c: 34 });
         el.style.zIndex = "19";
         setTimeout(() => {
           el.style.zIndex = "1"; // under every sheet, over the pile's shadow

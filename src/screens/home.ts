@@ -95,12 +95,22 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   const pile = h("span", { class: "pile-stack" }, crossed(crossedN, seed));
   const faces = s.faces(Math.min(EDGES, n.left - 1));
   const r = seeded(seed);
+  // A sticker's pile is a bundle: its cards a little fanned, held by the sticker as a band.
+  const bundle = s.label !== undefined;
   for (let i = faces.length; i >= 1; i--) {
     const edge = h("span", { class: `pile-edge${faces[i - 1] === "reverse" ? " known" : ""}${i === faces.length ? " last" : ""}` });
-    edge.style.transform = `translate(${((r() - 0.5) * 2).toFixed(1)}px,${(i * CARD_PX).toFixed(1)}px) rotate(${((r() - 0.5) * 1).toFixed(2)}deg)`;
+    // A bundle's two bottom cards stick out of it, turned either way.
+    const deep = faces.length - i;
+    const turn = bundle && deep < 2 && faces.length > 2 ? (deep ? 3.5 : -4.5) + (r() - 0.5) : (r() - 0.5) * 1;
+    edge.style.transform = `translate(${((r() - 0.5) * 2).toFixed(1)}px,${(i * CARD_PX).toFixed(1)}px) rotate(${turn.toFixed(2)}deg)`;
     pile.appendChild(edge);
   }
   pile.appendChild(topCard(n.pick.card));
+  if (bundle) {
+    const tag = stickerTag(app.store.col.liveLabel(s.label!)!);
+    tag.classList.add("pile-band");
+    pile.appendChild(tag);
+  }
   const study = (e: Event) => {
     const spot = e.currentTarget as HTMLElement;
     app.opening = { pile: s.pile, rect: spot.getBoundingClientRect(), copy: pile.cloneNode(true) as HTMLElement };
@@ -108,7 +118,9 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   };
   const b = h("button", { class: "spot", "aria-label": t("Study {pile}", { pile: label }), onclick: study }, pile);
   b.style.setProperty("--thick", `${Math.round(faces.length * CARD_PX)}px`);
-  return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, tn(n.left, "{n} cards"))), key: `${n.pick.card}:${n.left}:${faces.join(",")}:${crossedN}` };
+  // A bundle's name is on its band; the line under it stays, so the rows line up.
+  const under = bundle ? h("div", { class: "pile-name", "aria-hidden": "true" }, "\u00a0") : name;
+  return { el: h("div", { class: "pile-cell" }, askew(b, seed), under, h("div", { class: "pile-count" }, tn(n.left, "{n} cards"))), key: `${n.pick.card}:${n.left}:${faces.join(",")}:${crossedN}` };
 }
 
 /** Today's cards from a pile, crosswise under it as in study (src/ui/crossed.ts): one card, its edges as thick as they are many. */
