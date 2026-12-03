@@ -29,6 +29,10 @@ import { newSyncCode } from "./domain/sync";
 
 const screens: Screens = { home, study, words, add, edit, addLanguage, settings };
 
+// No pinch zoom on iPhone: WebKit ignores user-scalable=no and lets a pinch through
+// touch-action too, but not a cancelled gesture event.
+for (const g of ["gesturestart", "gesturechange"]) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
+
 async function boot() {
   const { root } = app;
   try {

@@ -107,6 +107,10 @@
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
+html {
+  /* no pinch or double-tap zoom: an app, not a page (iOS ignores user-scalable=no) */
+  touch-action: pan-x pan-y;
+}
 html,
 body {
   margin: 0;
@@ -3236,6 +3240,9 @@ html.sum-zoom body {
 .import-prompt {
   font-size: 14px;
   line-height: 1.4;
+}
+.import-paste {
+  font-size: 16px; /* under 16px iOS zooms the page in on focus, and the sheet spills off it */
 }
 
 /* Settings → Online (src/screens/settings.ts onlinePart): three stops on a paper strip, a paper knob that snaps */
