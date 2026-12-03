@@ -286,8 +286,6 @@ const locale: Locale = {
     "Sync now": "立即同步",
     "This device already uses that sync code": "这台设备已经在用这个同步码",
 
-    "all {n} left": { other: "剩下的 {n} 张全部" },
-    "{n} more": { other: "再来 {n} 张" },
     "another {n}?": { other: "再来 {n} 张？" },
     "tap for {n} more": { other: "点一下再来 {n} 张" },
     "Today's {n} cards again": { other: "今天的 {n} 张再来一遍" },

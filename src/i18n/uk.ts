@@ -290,8 +290,6 @@ const locale: Locale = {
     "Sync now": "Синхронізувати",
     "This device already uses that sync code": "Цей пристрій уже використовує цей код синхронізації",
 
-    "all {n} left": { one: "остання {n}", few: "усі {n}, що лишилися", many: "усі {n}, що лишилися", other: "усі {n}, що лишилися" },
-    "{n} more": { one: "ще {n}", few: "ще {n}", many: "ще {n}", other: "ще {n}" },
     "another {n}?": { one: "ще {n}?", few: "ще {n}?", many: "ще {n}?", other: "ще {n}?" },
     "tap for {n} more": { one: "натисніть, щоб ще {n}", few: "натисніть, щоб ще {n}", many: "натисніть, щоб ще {n}", other: "натисніть, щоб ще {n}" },
     "Today's {n} cards again": { one: "Сьогоднішня картка ще раз", few: "Сьогоднішні {n} картки ще раз", many: "Сьогоднішні {n} карток ще раз", other: "Сьогоднішні {n} картки ще раз" },

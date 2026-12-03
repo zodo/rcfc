@@ -3,8 +3,6 @@ import type { Locale } from "./i18n";
 
 const locale: Locale = {
   messages: {
-    "all {n} left": { other: "all {n} left" },
-    "{n} more": { other: "{n} more" },
     "another {n}?": { other: "another {n}?" },
     "tap for {n} more": { other: "tap for {n} more" },
     "Today's {n} cards again": { one: "Today's card again", other: "Today's {n} again" },

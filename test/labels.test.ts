@@ -137,7 +137,7 @@ describe("sticker piles", () => {
     expect(d.store.col.reviews.every((r) => r.payload.pile === s.pile)).toBe(true);
   });
 
-  it("new words aren't held back by the daily limit, but count toward their language", async () => {
+  it("shows every word, new ones too, and takes nothing from its language's pile", async () => {
     const d = await Device.open();
     await d.store.append([d.store.factory.preset({ ...d.store.preset(), new_per_day: 3 })]);
     const w = await words(d, 10, 2);
@@ -146,7 +146,7 @@ describe("sticker piles", () => {
     expect(await run(s)).toEqual(["palabra 5", "palabra 6", "palabra 7", "palabra 8", "palabra 9", "Wort 0", "Wort 1"]);
     const es = new StudySession(d.store, "es");
     await es.start();
-    expect(es.next()).toBeNull(); // Spanish's 3 went to the sticker
+    expect(await run(es)).toEqual(["palabra 0", "palabra 1", "palabra 2"]); // Spanish's 3 new words, as on any day
   });
 
   it("a new sticker shows its new words when the language's are used up", async () => {
@@ -161,31 +161,16 @@ describe("sticker piles", () => {
     expect(table.next()?.left).toBe(3);
   });
 
-  it("the pile's size caps a big sticker's new words", async () => {
+  it("a big sticker shows all its words: no size", async () => {
     const d = await Device.open();
     const w = await words(d, 30);
     const s = await sticker(d, "kitchen", w.es);
     await s.start();
-    expect(await run(s)).toHaveLength(20);
+    expect(await run(s)).toHaveLength(30);
+    expect(s.moreCount()).toBe(0); // nothing more to deal
   });
 
-  it("after more a sticker's new words don't count toward the language", async () => {
-    const d = await Device.open();
-    await d.store.append([d.store.factory.preset({ ...d.store.preset(), new_per_day: 2 })]);
-    const w = await words(d, 40);
-    const s = await sticker(d, "kitchen", w.es);
-    await s.start();
-    expect(await run(s)).toHaveLength(20); // the pile's size
-    const es = new StudySession(d.store, "es");
-    await es.start();
-    expect(es.next()).toBeNull(); // the sticker's 20 used up Spanish's 2
-    await s.more();
-    expect(await run(s)).toHaveLength(10);
-    await es.start();
-    expect(await run(es)).toEqual(["palabra 30", "palabra 31"]); // Spanish gets its 2 again
-  });
-
-  it("more deals words that aren't due, those done today in other piles last", async () => {
+  it("weakest first, words done today in another pile last; the next day every word again", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
     const w = await words(d, 3);
@@ -195,33 +180,12 @@ describe("sticker piles", () => {
     clock.advance(2 * HOUR);
     const s = await sticker(d, "kitchen", w.es);
     await s.start();
-    expect(await run(s)).toEqual(["palabra 2"]); // all it needs today
-    expect(s.moreCount()).toBe(2);
-    await s.more();
-    expect(await run(s)).toEqual(["palabra 0", "palabra 1"]);
-  });
-
-  it("all N left deals every word not done today, never today's; then they lie crosswise too", async () => {
-    const clock = new Clock();
-    const d = await Device.open(clock);
-    const w = await words(d, 40);
-    const s = await sticker(d, "kitchen", w.es);
-    await s.start();
-    const first = await run(s);
-    expect(first.length).toBeGreaterThan(0);
-    const done = s.crossed().length;
-    expect(done).toBeGreaterThan(0);
-    const left = s.restCount();
-    expect(left).toBeGreaterThan(MORE_N);
-    expect(s.moreCount()).toBe(MORE_N);
-    clock.advance(2 * HOUR);
-    await s.rest();
-    await s.prepare();
-    expect(s.next()!.left).toBe(left);
-    const rest = await run(s);
-    expect(rest.filter((x) => first.includes(x))).toEqual([]); // none of today's again
-    expect(s.restCount()).toBe(0);
-    expect(s.crossed().length).toBe(done + left);
+    expect(await run(s)).toEqual(["palabra 2", "palabra 0", "palabra 1"]);
+    expect(s.next()).toBeNull();
+    clock.advance(DAY);
+    const next = await sticker(d, "kitchen", []);
+    await next.start();
+    expect(await run(next)).toHaveLength(3);
   });
 
   it("today's cards gathered up again leave the crosswise ones as they are answered", async () => {
@@ -253,22 +217,4 @@ describe("sticker piles", () => {
     expect(d.store.col.cards.get(only.next()!.pick.card)!.note_id).toBe(top);
   });
 
-  it("a card answered Again stays under its sticker's pile, not drawn by its language's", async () => {
-    const clock = new Clock();
-    const d = await Device.open(clock);
-    const w = await words(d, 2);
-    const s = await sticker(d, "kitchen", [w.es[0]]);
-    await s.start();
-    const n = s.next()!;
-    await s.answer(d.store.col.cards.get(n.pick.card)!, 1, 2000);
-    const es = new StudySession(d.store, "es");
-    await es.start();
-    expect(await run(es)).toEqual(["palabra 1"]);
-    // Peeled off, the word is back in its language's pile.
-    await d.store.stick(s.label!, [w.es[0]], false);
-    clock.advance(DAY);
-    const es2 = new StudySession(d.store, "es");
-    await es2.start();
-    expect(await run(es2)).toContain("palabra 0");
-  });
 });

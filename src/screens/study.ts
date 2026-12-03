@@ -49,7 +49,7 @@ const SHOWN = 6;
 
 type Rating = ReviewPayload["rating"];
 /** What a handful on a finished pile deals: more words not done today, or all of a sticker's left. */
-type Deal = "more" | "rest";
+type Deal = "more";
 /** Where a card goes: -1 Again (left), 1 Got it (right), 2 Easy (up). */
 type Dir = -1 | 1 | 2;
 const RATING: Record<Dir, Rating> = { [-1]: 1, 1: 3, 2: 4 };
@@ -268,15 +268,10 @@ class Table {
     if (fresh) void refreshStatuses(null, [...new Set(s.doneToday().map((id) => app.store.col.cards.get(id)?.note_id ?? 0))]).catch(() => {});
     const title = h("div", { class: "finish-title" }, !done ? t("Nothing due") : rounds ? t("Bonus done") : t("Done for today"));
     const fin = h("div", { class: "finish" }, done ? checks(rounds, fresh, this.seed) : null, title);
-    // Words not done today: more, and all of them on a sticker that has more than that left.
+    // Words not done today: more (a language's pile; a sticker's showed all its words).
     const more = s.moreCount();
-    const rest = s.restCount();
     const offers: { kind: Deal; cards: string; note: string }[] = [];
-    if (more) {
-      const all = s.label !== undefined && rest <= more;
-      offers.push({ kind: "more", cards: `+${more}`, note: all ? tn(more, "all {n} left") : rest > more ? tn(more, "{n} more") : rounds ? tn(more, "another {n}?") : tn(more, "tap for {n} more") });
-    }
-    if (more && rest > more) offers.push({ kind: "rest", cards: `${rest}`, note: tn(rest, "all {n} left") });
+    if (more) offers.push({ kind: "more", cards: `+${more}`, note: rounds ? tn(more, "another {n}?") : tn(more, "tap for {n} more") });
     let hands: HTMLElement | null = null;
     if (offers.length) {
       hands = h(
@@ -385,7 +380,7 @@ class Table {
     this.dealing = true;
     const at = from.getBoundingClientRect();
     try {
-      await (kind === "rest" ? this.s.rest() : this.s.more());
+      await this.s.more();
     } catch (e) {
       toast(t("Could not deal: {error}", { error: errorText(e) }));
       return;

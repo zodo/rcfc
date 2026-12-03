@@ -286,8 +286,6 @@ const locale: Locale = {
     "Sync now": "Synchroniser",
     "This device already uses that sync code": "Cet appareil utilise déjà ce code de synchro",
 
-    "all {n} left": { one: "la dernière", other: "les {n} restantes" },
-    "{n} more": { other: "{n} de plus" },
     "another {n}?": { other: "encore {n} ?" },
     "tap for {n} more": { other: "touchez pour {n} de plus" },
     "Today's {n} cards again": { one: "La carte du jour encore", other: "Les {n} du jour encore" },

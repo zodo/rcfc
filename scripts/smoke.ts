@@ -866,7 +866,7 @@ async function run(s: Browser, url: string) {
   await s.click(".pv-actions button.secondary", "Throw away");
   await s.until("Words again", `!document.querySelector(".pv-list") && document.querySelector(".list button.word")`);
 
-  log("a sticker's pile: answered cards go crosswise under it; finished, the words left lie aside as one handful, all of them");
+  log("a sticker's pile: every word of the sticker once, answered cards go crosswise under it; finished, nothing more to deal");
   await s.click(".chip.new-sticker");
   await s.type(".pile-sheet input[name=sticker]", "big");
   await s.click(".pile-sheet button[type=submit]", "Make sticker");
@@ -876,23 +876,21 @@ async function run(s: Browser, url: string) {
   await s.click(".select-info button.link", "Done");
   await s.click("nav .nav-item", "Study");
   await s.click("button[aria-label='Study big']");
+  await s.until("all 12 in the pile", `/\\b12 left|New word/.test(document.querySelector(".study-top")?.textContent ?? "")`);
   await answerUntilDone(s, 3); // the third answered Got it too
   await s.until("crosswise under the pile", `document.querySelectorAll(".crossed .cross-sheet").length >= 2`);
   await s.js(`await new Promise((r) => setTimeout(r, 800));`); // the last one slides in
   await shot(s, "study-crossed");
   await answerUntilDone(s, 40);
-  const lefts = await s.until<string>("all left, one handful", `!document.querySelector(".finish .handful.rest") && document.querySelector(".finish .cross-tap") && /^all \\d+ left$/.test(document.querySelector(".finish .handful.more .handful-note")?.textContent ?? "") && document.querySelector(".finish .handful.more .handful-note").textContent`);
-  const rest = Number(lefts.split(" ")[1]);
-  await s.js(`await new Promise((r) => setTimeout(r, 1700));`); // laid aside
-  await shot(s, "study-handfuls");
+  await s.until("finished, no handful", `document.querySelector(".finish .cross-tap") && !document.querySelector(".finish .handful")`);
+  await s.js(`await new Promise((r) => setTimeout(r, 1700));`);
+  await shot(s, "study-sticker-done");
   log("the day's first finish on one phone: a slip over Back to the table asks to save the sync code; back puts it off, studying stays");
   await s.until("the code slip", `document.querySelector(".code-slip.show")?.textContent.includes("kept by one code")`);
   await s.js(`history.back();`);
   await s.until("put off, still on the finish", `!document.querySelector(".code-slip") && document.querySelector(".finish")`);
-  await s.click(".finish .handful.more");
-  await s.until("dealt", `!document.querySelector(".finish") && document.querySelector(".flashcard:not(.leaving)")`);
-  const left = await s.text(".study-top");
-  if (!new RegExp(`\\b${rest} left|New word`).test(left)) throw new Error(`after all ${rest} left: "${left}"`);
+  await s.click(".finish .cross-tap");
+  await s.until("today's cards again", `!document.querySelector(".finish") && document.querySelector(".flashcard:not(.leaving)")`);
   await s.click("button[aria-label=Close]");
 
   log("no uncaught errors");

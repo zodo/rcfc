@@ -286,8 +286,6 @@ const locale: Locale = {
     "Sync now": "今すぐ同期",
     "This device already uses that sync code": "この端末はすでにその同期コードを使っています",
 
-    "all {n} left": { other: "残り {n} 枚すべて" },
-    "{n} more": { other: "あと {n} 枚" },
     "another {n}?": { other: "もう {n} 枚？" },
     "tap for {n} more": { other: "タップであと {n} 枚" },
     "Today's {n} cards again": { other: "今日の {n} 枚をもう一度" },

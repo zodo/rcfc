@@ -69,9 +69,12 @@ export class StudySession {
   }
 
   /**
-   * The pile as it lies today. `asking`: as if "more" were asked now: a
-   * language's pile may go MORE new words past today's limit (what dealing
-   * them raises it by), a sticker's pile goes wide.
+   * The pile as it lies today. A language's pile is the schedule: due words
+   * weakest first, then new words within the day's limit, as many as its size.
+   * A sticker's pile is outside it: every word of the sticker once a day, weakest
+   * recall first (done today last), its new words free; it takes nothing from its
+   * language's pile, whose new-word limit doesn't count them. `asking`: as if
+   * "more" were asked now (a language's pile may go MORE new words past today's limit).
    */
   view(asking = false): PileView {
     const { store } = this;
@@ -81,12 +84,10 @@ export class StudySession {
     const today = studyDay(clock.now, clock.tzOffsetMin, clock.rolloverHour);
     const more = (pile: string) => col.deals.get(pile)?.get(today)?.more ?? 0;
     const perDay = store.preset().new_per_day;
-    // A sticker's new words aren't held back by the daily limit (the user picked
-    // them; the pile's size still caps a day) but count toward their language,
-    // unless it was asked for more today: then they don't count at all.
+    // New words learnt in a sticker's pile never count toward their language's limit.
     const notCounted = new Set<string>();
-    for (const [pile, days] of col.deals) if (pileLabel(pile) !== undefined && (days.get(today)?.more ?? 0) > 0) notCounted.add(pile);
-    const wide = this.label !== undefined && (asking || notCounted.has(this.pile));
+    for (const pile of col.deals.keys()) if (pileLabel(pile) !== undefined) notCounted.add(pile);
+    const wide = this.label !== undefined;
     const extra = asking ? MORE : 0;
     const newLimit = this.lang !== undefined ? () => perDay + more(this.pile) + extra : () => Infinity;
     return new PileView({
@@ -95,12 +96,11 @@ export class StudySession {
       source,
       preds: store.predsOf(source),
       clock,
-      size: this.size || pileSize(col, this.pile, clock),
+      size: this.label !== undefined ? Infinity : this.size || pileSize(col, this.pile, clock),
       newLimit,
       notCounted,
       wide,
       avoid: this.onTopElsewhere(),
-      skip: (c) => c.last_rating === 1 && c.last_pile !== undefined && c.last_pile !== this.pile && this.holds(c.last_pile, c),
     });
   }
 
@@ -116,13 +116,7 @@ export class StudySession {
     return out;
   }
 
-  /** Whether a card is still one of that pile's words (a card tucked under a pile stays there while it is). */
-  private holds(pile: string, c: Card): boolean {
-    const { col } = this.store;
-    const label = pileLabel(pile);
-    if (label !== undefined) return col.wears(c.note_id, label);
-    return pile === languagePile(col.notes.get(c.note_id)?.lang_pair.from ?? "");
-  }
+
 
   /** Fresh predictions for the pile's words, and today's deal if it hasn't been dealt. */
   async start(): Promise<void> {
@@ -295,18 +289,7 @@ export class StudySession {
     return this.label === undefined ? 0 : this.store.col.labelNotes(this.label).length;
   }
 
-  /** A sticker's words not done today, all of them: what "all N left" deals (0 for a language's pile, whose words are hundreds). */
-  restCount(): number {
-    return this.label === undefined ? 0 : this.view(true).available();
-  }
 
-  /** "All N left": deal every word of the sticker not done today. */
-  async rest(): Promise<void> {
-    this.screen.again = null;
-    const v = this.view(true);
-    const n = v.available();
-    if (n > 0) await this.deal(v.today, n, true);
-  }
 
   /**
    * Today's cards lying crosswise under the pile, latest first: done today
