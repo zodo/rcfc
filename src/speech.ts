@@ -3,6 +3,7 @@
 // coming up, like pictures, then kept in IndexedDB so it plays at once, offline
 // too. Without a stored copy it is fetched on the spot (briefly), and without
 // one at all the browser's own voice says it (src/ui/speech.ts).
+import { apiFetch } from "./api";
 import type { EntityId } from "./domain/ids";
 import { spokenText, voiceFor } from "./domain/tts";
 import type { Store } from "./store";
@@ -28,7 +29,7 @@ export interface Player {
 const AUTO_KEY = "rcfc:autoread";
 
 export class Speech {
-  fetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
+  fetch: (url: string, init?: RequestInit) => Promise<Response> = apiFetch;
   /** The browser's voice, when no audio can be had. */
   fallback: (text: string, lang: string) => void = browserSpeak;
   /** May ask the server: online, and Settings → Online lets it. */

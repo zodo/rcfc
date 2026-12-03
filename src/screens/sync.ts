@@ -1,4 +1,5 @@
 // Sync UI: the code, pairing QR/link, joining another device's account.
+import { apiFetch } from "../api";
 import { renderSVG } from "uqr";
 import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
@@ -11,7 +12,7 @@ import { t, tn, uiLang } from "../i18n/i18n";
 /** How many words the account with this code has (the connector's sign-in check); undefined offline. */
 async function wordsIn(code: string): Promise<number | undefined> {
   try {
-    const res = await fetch("/oauth/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }), signal: AbortSignal.timeout(5000) });
+    const res = await apiFetch("/oauth/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }), signal: AbortSignal.timeout(15000) });
     const r = (await res.json()) as { ok: boolean; words?: number; reason?: string };
     return r.ok ? r.words : r.reason === "empty" ? 0 : undefined;
   } catch {

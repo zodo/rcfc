@@ -1,6 +1,7 @@
 // Client sync loop (docs/design.md, "Sync"): push the outbox, then pull pages
 // after the stored cursor. Runs on start, on reconnect, when the app comes back
 // to the foreground, every 30 s while visible, and shortly after local writes.
+import { apiFetch } from "./api";
 import type { AppEvent } from "./domain/events";
 import { newSyncCode, PUSH_MAX } from "./domain/sync";
 import { syncOn } from "./online";
@@ -45,7 +46,7 @@ export class Sync {
   /** The server copy was deleted from another phone (410): this phone stops syncing; the app decides what to show. */
   onClosed: () => void = () => {};
   /** How requests reach the API; tests route them straight to the Worker handler. */
-  fetch: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
+  fetch: (url: string, init: RequestInit) => Promise<Response> = apiFetch;
 
   private running: Promise<void> | null = null;
   private again = false;

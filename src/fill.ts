@@ -3,6 +3,7 @@
 // to a word asks nothing. Past the daily AI limit it asks nothing until the reset.
 // Streamed: `onFirst` gets the first option as its places are written out, so
 // the pencil can write the translation before the rest of the answer comes.
+import { apiFetch } from "./api";
 import { askKey, type Fill, type FillLine, type FillOption, type FillRequest } from "./domain/fill";
 import { takeLines } from "./domain/pictures";
 import { helpersOn } from "./online";
@@ -11,7 +12,7 @@ export type FillResult = { ok: true; fill: Fill } | { ok: false; reason: "off" |
 
 export class Filler {
   /** How requests reach the API; tests route them to the Worker handler. */
-  fetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
+  fetch: (url: string, init?: RequestInit) => Promise<Response> = apiFetch;
   now: () => number = Date.now;
   private known = new Map<string, Fill>();
   private pausedUntil = 0;

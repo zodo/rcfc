@@ -1,6 +1,7 @@
 // API Worker. Static assets (the PWA) are served by the assets binding; only
 // /api/* and the Claude connector's paths (/mcp, /oauth/*, OAuth discovery)
 // reach this code (see run_worker_first in wrangler.jsonc).
+import { preflight, withCors } from "./cors";
 import { handleFill } from "./fill";
 import { handleOAuth } from "./oauth";
 import { handlePictures, type AiRunner } from "./pictures";
@@ -35,21 +36,25 @@ async function health(env: Env): Promise<Response> {
   return json({ ok, env: env.APP_ENV, version: env.CF_VERSION_METADATA?.id ?? null, checks }, ok ? 200 : 500);
 }
 
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === "/api/health") return health(env);
+  const oauth = await handleOAuth(request, env, ctx);
+  if (oauth) return oauth;
+  const budget = Number(env.PICTURE_NEURONS_PER_DAY) || undefined;
+  return (
+    (await handleSync(request, env.DB)) ??
+    (await handlePictures(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_PICTURE_DELAY_MS?: string }).DEV_PICTURE_DELAY_MS ?? 900) : 0 })) ??
+    (await handleFill(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_FILL_DELAY_MS?: string }).DEV_FILL_DELAY_MS ?? 900) : 0 })) ??
+    (await handleSummary(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_FILL_DELAY_MS?: string }).DEV_FILL_DELAY_MS ?? 900) : 0 })) ??
+    (await handleTts(request, { DB: env.DB, MEDIA: env.MEDIA, AZURE_SPEECH_KEY: (env as { AZURE_SPEECH_KEY?: string }).AZURE_SPEECH_KEY, AZURE_SPEECH_REGION: env.AZURE_SPEECH_REGION, budget: Number(env.TTS_CHARS_PER_MONTH) || undefined })) ??
+    json({ error: "not found" }, 404)
+  );
+}
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname === "/api/health") return health(env);
-    const oauth = await handleOAuth(request, env, ctx);
-    if (oauth) return oauth;
-    const budget = Number(env.PICTURE_NEURONS_PER_DAY) || undefined;
-    return (
-      (await handleSync(request, env.DB)) ??
-      (await handlePictures(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_PICTURE_DELAY_MS?: string }).DEV_PICTURE_DELAY_MS ?? 900) : 0 })) ??
-      (await handleFill(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_FILL_DELAY_MS?: string }).DEV_FILL_DELAY_MS ?? 900) : 0 })) ??
-      (await handleSummary(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_FILL_DELAY_MS?: string }).DEV_FILL_DELAY_MS ?? 900) : 0 })) ??
-      (await handleTts(request, { DB: env.DB, MEDIA: env.MEDIA, AZURE_SPEECH_KEY: (env as { AZURE_SPEECH_KEY?: string }).AZURE_SPEECH_KEY, AZURE_SPEECH_REGION: env.AZURE_SPEECH_REGION, budget: Number(env.TTS_CHARS_PER_MONTH) || undefined })) ??
-      json({ error: "not found" }, 404)
-    );
+    return preflight(request, env.PUBLIC_ORIGIN) ?? withCors(request, await route(request, env, ctx), env.PUBLIC_ORIGIN);
   },
   /** Production's cron (wrangler.jsonc triggers): the day's leftover free neurons on pictures and notes. */
   async scheduled(_event, env, ctx): Promise<void> {

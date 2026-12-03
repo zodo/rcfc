@@ -10,6 +10,7 @@
 //   jobs marked force (older versions' redraws) are still drawn.
 // A word whose picture the user removed, or that no picture can show (the server
 // answers none: of, however), is never drawn automatically.
+import { apiFetch } from "./api";
 import type { DraftPicture } from "./domain/cards";
 import type { AssetAttached } from "./domain/events";
 import type { EntityId } from "./domain/ids";
@@ -79,7 +80,7 @@ function rank(j: PicJob): number {
 
 export class Pictures {
   /** How requests reach the API; tests route them to the Worker handler. */
-  fetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
+  fetch: (url: string, init?: RequestInit) => Promise<Response> = apiFetch;
   /** Process downloaded pictures before storing (browser: white paper, smaller JPEG). */
   prepare: (data: ArrayBuffer, type: string) => Promise<Prepared> = browserPrepare;
   now: () => number = Date.now;

@@ -7,6 +7,7 @@
 //
 // Written in the studied language unless the user switched that language's
 // notes to the known one (per device, from the zoomed page).
+import { apiFetch } from "./api";
 import type { EntityId } from "./domain/ids";
 import type { Note } from "./domain/collection";
 import { takeLines } from "./domain/pictures";
@@ -17,7 +18,7 @@ import { helpersOn } from "./online";
 const LANG_KEY = "rcfc:notes-in:";
 
 export class Summaries {
-  fetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init);
+  fetch: (url: string, init?: RequestInit) => Promise<Response> = apiFetch;
   /** May ask the server: online, and Settings → Online lets it. */
   online: () => boolean = () => helpersOn() && (typeof navigator === "undefined" || navigator.onLine !== false);
   now: () => number = Date.now;

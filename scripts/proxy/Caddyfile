@@ -1,0 +1,31 @@
+# The API's second way in, for networks that block Cloudflare's addresses (Spanish ISPs
+# during LaLiga matches). Runs on vps-main (/etc/caddy/Caddyfile); DNS rcfc-api.220400.xyz
+# is DNS only (grey cloud) to this machine. The client falls back to it (src/api.ts); the
+# Worker answers CORS for the app's origin, so this only forwards.
+{
+	servers {
+		# No HTTP/3: UDP 443 on that machine is taken; TCP 80/443 are Caddy's.
+		protocols h1 h2
+	}
+}
+
+rcfc-api.220400.xyz {
+	@preview path /preview/api/* /preview/oauth/check
+	handle @preview {
+		uri strip_prefix /preview
+		reverse_proxy https://rcfc-preview.zzodoo.workers.dev {
+			flush_interval -1
+		}
+	}
+
+	@production path /api/* /oauth/check
+	handle @production {
+		reverse_proxy https://rcfc.220400.xyz {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}
