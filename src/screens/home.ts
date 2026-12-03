@@ -114,7 +114,9 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   }
   const study = (e: Event) => {
     const spot = e.currentTarget as HTMLElement;
-    app.opening = { pile: s.pile, rect: spot.getBoundingClientRect(), copy: pile.cloneNode(true) as HTMLElement };
+    const copy = pile.cloneNode(true) as HTMLElement;
+    copy.style.setProperty("--thick", spot.style.getPropertyValue("--thick")); // raised as it lay
+    app.opening = { pile: s.pile, rect: spot.getBoundingClientRect(), copy };
     open(s);
   };
   const b = h("button", { class: "spot", "aria-label": t("Study {pile}", { pile: label }), onclick: study }, pile);
