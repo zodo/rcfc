@@ -97,12 +97,19 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   const r = seeded(seed);
   // A sticker's pile is a bundle: its cards a little fanned, held by the sticker as a band.
   const bundle = s.label !== undefined;
+  // Each pile its own lie: how loosely it was stacked, which way its cards lean the deeper they go,
+  // and in half of them one card sticking out.
+  const mess = 0.3 + r() * 1.9;
+  const lean = (r() - 0.5) * 0.6; // px per card
+  const twist = (r() - 0.5) * 0.1; // deg per card
+  const out = r() < 0.5 ? Math.floor(r() * EDGES) + 1 : 0; // a fixed depth, so it stays put as the pile goes down
   for (let i = faces.length; i >= 1; i--) {
     const edge = h("span", { class: `pile-edge${faces[i - 1] === "reverse" ? " known" : ""}${i === faces.length ? " last" : ""}` });
     // A bundle's two bottom cards stick out of it, turned either way.
     const deep = faces.length - i;
-    const turn = bundle && deep < 2 && faces.length > 2 ? (deep ? 3.5 : -4.5) + (r() - 0.5) : (r() - 0.5) * 1;
-    edge.style.transform = `translate(${((r() - 0.5) * 2).toFixed(1)}px,${(i * CARD_PX).toFixed(1)}px) rotate(${turn.toFixed(2)}deg)`;
+    const turn = bundle && deep < 2 && faces.length > 2 ? (deep ? 3.5 : -4.5) + (r() - 0.5) : (r() - 0.5) * mess + twist * i;
+    const o = i === out ? (r() < 0.5 ? -1 : 1) * (3 + r() * 3) : 0;
+    edge.style.transform = `translate(${((r() - 0.5) * 2 * mess + lean * i + o).toFixed(1)}px,${(i * CARD_PX).toFixed(1)}px) rotate(${(turn + o * 0.3).toFixed(2)}deg)`;
     pile.appendChild(edge);
   }
   pile.appendChild(topCard(n.pick.card));
