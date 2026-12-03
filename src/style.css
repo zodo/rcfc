@@ -1887,6 +1887,9 @@ header.top.sub .back svg {
   line-height: 1.15;
   text-align: center;
   --cut: var(--cut-2);
+  /* its own layer: standing up moves the drawn pocket; redrawing its filtered paper as the card
+     hopped over it flickered on Android */
+  will-change: transform;
 }
 .pocket.edit,
 .pocket.share {
