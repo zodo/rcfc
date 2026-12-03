@@ -24,7 +24,7 @@ import { newStickerSheet, stickerTag } from "./stickers";
 import { t, tn } from "../i18n/i18n";
 
 /** Edges drawn under the top card; deeper cards only make the pile no thicker. */
-const EDGES = 30;
+const EDGES = 20;
 /** Thickness of one card, px. */
 const CARD_PX = 1.5;
 
