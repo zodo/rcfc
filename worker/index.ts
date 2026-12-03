@@ -7,6 +7,7 @@ import { handlePictures, type AiRunner } from "./pictures";
 import { handleSummary } from "./summary";
 import { handleSync, json } from "./sync";
 import { handleTts } from "./tts";
+import { night } from "./night";
 
 async function health(env: Env): Promise<Response> {
   const checks: Record<string, string> = {};
@@ -50,4 +51,13 @@ export default {
       json({ error: "not found" }, 404)
     );
   },
+  /** Production's cron (wrangler.jsonc triggers): the day's leftover free neurons on pictures and notes. */
+  async scheduled(_event, env, ctx): Promise<void> {
+    if (!env.AI) return;
+    ctx.waitUntil(night(env.AI as AiRunner, pictureEnv(env)).then((r) => console.log("night", JSON.stringify(r))));
+  },
 } satisfies ExportedHandler<Env>;
+
+function pictureEnv(env: Env) {
+  return { DB: env.DB, MEDIA: env.MEDIA, budget: Number(env.PICTURE_NEURONS_PER_DAY) || undefined, production: env.APP_ENV === "production" };
+}

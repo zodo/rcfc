@@ -267,6 +267,36 @@ describe("pictures API", () => {
     expect(s.ai.prompts).toEqual([digitsPrompt("13")]);
   });
 
+  it("shares a picture between people: the same word and meaning drawn once, past the day's cap too", async () => {
+    const s = server({ budget: 60 });
+    const first = (await (await s.fetch("/api/pictures", post({ word: "la torre", translation: "the tower" }))).json()) as { key: string };
+    expect(first.key).toMatch(/^pics\//);
+    const draws = () => s.ai.calls.filter((c) => !c.model.includes("gemma")).length;
+    expect(draws()).toBe(1);
+    // Someone else, another example, the day's cap spent: the same picture, nothing drawn.
+    const other = await s.fetch("/api/pictures", post({ word: "La  Torre", translation: "the tower", example: "Subimos a la torre." }, "ZYXWVUTSRQPNML23"));
+    expect(other.status).toBe(200);
+    expect(((await other.json()) as { key: string }).key).toBe(first.key);
+    const lines = (await (await s.fetch("/api/pictures", post({ word: "la torre", translation: "the tower", stream: true }))).text()).trim().split("\n").map((l) => JSON.parse(l) as PictureLine);
+    expect(lines).toEqual([{ sense: "the tower" }, { scene: "A scene for la torre." }, { key: first.key, sense: "the tower", scene: "A scene for la torre." }]);
+    expect(draws()).toBe(1);
+    // Details typed: the user's own picture, never shared.
+    s.env.budget = 600;
+    const own = (await (await s.fetch("/api/pictures", post({ word: "la torre", translation: "the tower", details: "at night" }))).json()) as { key: string };
+    expect(own.key).not.toBe(first.key);
+    expect(((await (await s.fetch("/api/pictures", post({ word: "la torre", translation: "the tower" }))).json()) as { key: string }).key).toBe(first.key);
+  });
+
+  it("a shared none doesn't answer a picture asked for", async () => {
+    const s = server();
+    s.ai.plans.set("pero", { kind: "none" });
+    expect(await (await s.fetch("/api/pictures", post({ word: "pero", translation: "but" }))).json()).toEqual({ none: true, sense: "but" });
+    s.ai.plans.delete("pero");
+    const drawn = (await (await s.fetch("/api/pictures", post({ word: "pero", translation: "but", always: true }))).json()) as { key?: string };
+    expect(drawn.key).toMatch(/^pics\//);
+    expect(((await (await s.fetch("/api/pictures", post({ word: "pero", translation: "but" }))).json()) as { key?: string }).key).toBe(drawn.key);
+  });
+
   it("a word no picture can show: none, nothing drawn, the drawing's neurons given back", async () => {
     const s = server();
     s.ai.plans.set("pero", { kind: "none" });
@@ -275,7 +305,7 @@ describe("pictures API", () => {
     expect((await (await s.fetch("/api/pictures", post({ word: "pero", translation: "but" }))).json())).toEqual({ none: true, sense: "but" });
     expect(s.ai.calls.some((c) => c.model.includes("flux"))).toBe(false);
     const [row] = await s.env.DB.prepare("SELECT neurons FROM ai_budget").all().then((r) => r.results as { neurons: number }[]);
-    expect(row.neurons).toBe(4);
+    expect(row.neurons).toBe(2); // the second ask is the shared "none": free
     // Asked for: drawn anyway.
     expect((await (await s.fetch("/api/pictures", post({ word: "pero", translation: "but", always: true }))).json())).toMatchObject({ key: expect.any(String) });
   });

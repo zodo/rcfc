@@ -68,6 +68,21 @@ function ndjson(run: (send: (line: SummaryLine) => Promise<void>) => Promise<voi
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
+/**
+ * A word's notes kept in R2 (shared by everyone asking for the same word,
+ * languages and model), made now if not there yet and today's spending allows
+ * under `cap`: the nightly job's way (worker/night.ts). False when not made.
+ */
+export async function makeSummary(ai: AiRunner, r: SummaryRequest, env: FillEnv, cap: number): Promise<"kept" | "made" | "limit" | "failed"> {
+  const key = await summaryKey(r);
+  if (await env.MEDIA.get(key)) return "kept";
+  if (!(await reserve(env.DB, budgetDay((env.now ?? Date.now)()), NEURONS_PER_SUMMARY, cap))) return "limit";
+  const summary = await ask(ai, SUMMARY_MODEL, r).catch(() => null);
+  if (!summary) return "failed";
+  await env.MEDIA.put(key, JSON.stringify(summary), { httpMetadata: { contentType: "application/json" } });
+  return "made";
+}
+
 /** Handles /api/summary; null for any other path. Same environment as fills. */
 export async function handleSummary(request: Request, env: FillEnv): Promise<Response | null> {
   if (new URL(request.url).pathname !== "/api/summary") return null;

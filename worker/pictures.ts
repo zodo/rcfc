@@ -5,6 +5,11 @@
 // the card can show the scene while the picture draws.
 // GET /api/media/<key> serves stored pictures.
 //
+// Pictures are shared between people: one drawn for a word and meaning (no
+// details typed) is kept under that word and meaning (`shared/pic/<sha256>.json`,
+// the picture or "none"), and the next request for them gets it at once, past
+// the day's cap too. A redraw with details is the user's own and never shared.
+//
 // Spending is capped per UTC day in D1 (ai_budget) below the free Workers AI
 // allocation: past the cap the API answers 429 with Retry-After, never a bill.
 // Without an AI binding (local dev) it draws a placeholder instead.
@@ -67,6 +72,70 @@ async function refund(db: SqlDb, day: string, cost: number): Promise<void> {
 
 /** Of a picture's reservation, what the two short LLM calls (meaning, scene) cost; the rest is the drawing. */
 const NEURONS_SCENE = 2;
+
+/** Bump when a change to the prompts or models should draw shared pictures anew. */
+export const SHARED_VERSION = 1;
+
+export type Drawn = { key: string; sense: string; scene: string } | { none: true; sense: string };
+
+const fold = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+
+async function sharedKey(word: string, sense: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${SHARED_VERSION}|${SCENE_MODEL}|${IMAGE_MODEL}|${fold(word)}|${fold(sense)}`);
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `shared/pic/${hash}.json`;
+}
+
+/** A picture already drawn for this word and meaning, by anyone; undefined when there's none to share (or details were typed). */
+async function shared(env: PictureEnv, r: PictureRequest, sense: string): Promise<Drawn | undefined> {
+  if (r.details) return undefined;
+  const obj = await env.MEDIA.get(await sharedKey(r.word, sense));
+  if (!obj) return undefined;
+  const d = (await new Response(obj.body).json().catch(() => null)) as Drawn | null;
+  if (!d || ("none" in d && wants(r))) return undefined; // asked for one: "none" won't do
+  return d;
+}
+
+async function share(env: PictureEnv, r: PictureRequest, d: Drawn): Promise<void> {
+  if (r.details) return;
+  await env.MEDIA.put(await sharedKey(r.word, d.sense), JSON.stringify(d), { httpMetadata: { contentType: "application/json" } });
+}
+
+/** A shared picture as the streamed answer gives it. */
+async function sendShared(send: (line: PictureLine) => Promise<void>, d: Drawn): Promise<void> {
+  await send({ sense: d.sense });
+  if ("none" in d) return send(d);
+  await send({ scene: d.scene });
+  await send(d);
+}
+
+/**
+ * One picture for a word, not streamed: a shared one if there is one, else
+ * drawn (the neurons already reserved; the drawing's given back when none is
+ * drawn) and shared. The nightly job's way too (worker/night.ts).
+ */
+export async function makePicture(ai: AiRunner, r: PictureRequest, env: PictureEnv, day: string): Promise<Drawn> {
+  const sense = senseFor(r) ?? parseSense(await chat(ai, SCENE_MODEL, senseMessages(r), 20), r);
+  const kept = await shared(env, r, sense);
+  if (kept) {
+    await refund(env.DB, day, NEURONS_PER_PICTURE - 1);
+    return kept;
+  }
+  const reply = await chat(ai, SCENE_MODEL, sceneMessages(r, sense), 400);
+  const plan = await checked(ai, SCENE_MODEL, r, sense, reply);
+  let d: Drawn;
+  if (plan.kind === "none") {
+    await refund(env.DB, day, NEURONS_PER_PICTURE - NEURONS_SCENE);
+    d = { none: true, sense };
+  } else {
+    const jpeg = await drawImage(ai, planPrompt(plan));
+    const key = `pics/${crypto.randomUUID()}.jpg`;
+    await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+    d = { key, sense, scene: plan.scene };
+  }
+  await share(env, r, d);
+  return d;
+}
 
 function chatInput(model: string, messages: { role: string; content: string }[], maxTokens: number): Record<string, unknown> {
   const input: Record<string, unknown> = { messages, max_tokens: maxTokens, temperature: 0.3 };
@@ -188,6 +257,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function streamed(ai: AiRunner, r: PictureRequest, env: PictureEnv): Response {
   return ndjson(async (send) => {
     const sense = senseFor(r) ?? parseSense(await chat(ai, SCENE_MODEL, senseMessages(r), 20), r);
+    const kept = await shared(env, r, sense);
+    if (kept) {
+      await refund(env.DB, budgetDay((env.now ?? Date.now)()), NEURONS_PER_PICTURE - 1);
+      return sendShared(send, kept);
+    }
     await send({ sense });
     let shown = "";
     const reply = await chatStream(ai, sceneMessages(r, sense), 400, (text) => {
@@ -197,6 +271,7 @@ function streamed(ai: AiRunner, r: PictureRequest, env: PictureEnv): Response {
     const plan = await checked(ai, SCENE_MODEL, r, sense, reply);
     if (plan.kind === "none") {
       await refund(env.DB, budgetDay((env.now ?? Date.now)()), NEURONS_PER_PICTURE - NEURONS_SCENE);
+      await share(env, r, { none: true, sense });
       return send({ none: true, sense });
     }
     const scene = plan.scene;
@@ -204,6 +279,7 @@ function streamed(ai: AiRunner, r: PictureRequest, env: PictureEnv): Response {
     const jpeg = await drawImage(ai, planPrompt(plan));
     const key = `pics/${crypto.randomUUID()}.jpg`;
     await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+    await share(env, r, { key, sense, scene });
     await send({ key, sense, scene });
   });
 }
@@ -257,6 +333,10 @@ async function create(request: Request, env: PictureEnv): Promise<Response> {
       await send(p);
     });
   }
+  // A meaning decided in code: a shared picture needs no model, nor today's budget.
+  const known = senseFor(r);
+  const kept = known === undefined ? undefined : await shared(env, r, known);
+  if (kept) return stream ? ndjson((send) => sendShared(send, kept)) : json(kept);
   if (!(await reserve(env.DB, budgetDay(now), NEURONS_PER_PICTURE, env.budget ?? DEFAULT_DAILY_NEURONS))) {
     const wait = secondsToReset(now);
     return new Response(JSON.stringify({ error: "daily picture limit reached", retry_after: wait }), {
@@ -266,16 +346,7 @@ async function create(request: Request, env: PictureEnv): Promise<Response> {
   }
   if (stream) return streamed(env.AI, r, env);
   try {
-    const { sense, plan } = await drawScene(env.AI, r);
-    if (plan.kind === "none") {
-      await refund(env.DB, budgetDay(now), NEURONS_PER_PICTURE - NEURONS_SCENE);
-      return json({ none: true, sense });
-    }
-    const scene = plan.scene;
-    const jpeg = await drawImage(env.AI, planPrompt(plan));
-    const key = `pics/${crypto.randomUUID()}.jpg`;
-    await env.MEDIA.put(key, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
-    return json({ key, sense, scene });
+    return json(await makePicture(env.AI, r, env, budgetDay(now)));
   } catch (e) {
     return json({ error: `picture failed: ${e instanceof Error ? e.message : String(e)}` }, 502);
   }
