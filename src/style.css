@@ -3411,6 +3411,15 @@ html.sum-zoom body {
 .face.sentence b {
   font-weight: 700;
 }
+/* a sentence wraps, so the word's left spacer would push only its first line right: none, and the speaker
+   hangs past the last line's end, taking no room, so every line is centred on its own */
+.face.sentence::before {
+  content: none;
+}
+.face.sentence > .speak.inline {
+  margin-left: 2px;
+  margin-right: -38px;
+}
 .face.sentence + .example.cloze {
   font-size: 18px;
 }
