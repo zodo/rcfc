@@ -681,7 +681,8 @@ class Table {
      * at the bottom. While over the pockets the card's pose is a WAAPI animation (transform
      * only, a scale set once per move, never per frame): the finger only picks.
      */
-    const POCKET_IN = 0.14, POCKET_OUT = 0.08, POCKET_SIDE = 0.16;
+    // A side pocket takes a long sideways pull: a quick one down lands in Notes, not Edit.
+    const POCKET_IN = 0.14, POCKET_OUT = 0.08, POCKET_SIDE = 0.35;
     let pocketing = false;
     let inPocket: Pocket | null = null;
     let pose: Animation | null = null;
@@ -690,7 +691,8 @@ class Table {
     const inPose = (p: Pocket, sunk = false) => {
       const pk = pocketEls[p];
       const c = this.controls.getBoundingClientRect(), pb = this.pile.getBoundingClientRect();
-      const k = (pocketEls.edit.offsetWidth * 0.92) / body.w;
+      // As wide as a third of the pockets' row, whichever pocket it hangs in (one scale per move).
+      const k = (((pockets.offsetWidth - 20) / 3.5) * 0.92) / body.w;
       // Where the pockets stand up: in place of the buttons (style.css .pockets --up), the hot one 8px higher.
       const top = c.bottom - 22 - pockets.offsetHeight + pk.offsetTop - 8;
       const x = c.left + pockets.offsetLeft + pk.offsetLeft + pk.offsetWidth / 2 - (pb.left + pb.width / 2);
