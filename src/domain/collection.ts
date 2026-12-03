@@ -95,6 +95,8 @@ export interface DayDeal {
   allTs?: number;
   /** How many times more was dealt ("10 more", a handful, "All N"): the bonus check's ×N. */
   rounds: number;
+  /** The pile ran out holding `n` cards, when `more` had been dealt (`pile_dealt.closed`). */
+  closed?: { n: number; more: number };
 }
 
 export const DEFAULT_PRESET: Omit<Preset, "preset_id"> = {
@@ -231,7 +233,8 @@ export class Collection {
         const days = this.deals.get(pile) ?? new Map<number, DayDeal>();
         this.deals.set(pile, days);
         const d = days.get(day) ?? { deal: 0, more: 0, all: 0, rounds: 0 };
-        if (more) {
+        if (e.payload.closed) d.closed = { n, more: d.more };
+        else if (more) {
           d.more += n;
           d.rounds++;
           if (e.payload.all) {

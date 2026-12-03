@@ -137,6 +137,12 @@ export interface PileDealtPayload {
   more: boolean;
   /** "All N" on a sticker pile: every word once more. Unlike "10 more" it doesn't grow tomorrow's deal. */
   all?: boolean;
+  /**
+   * The pile ran out with slots of its deal unused (the model's predictions
+   * moved cards out of due): `n` is how many it held, so a card coming due
+   * later today doesn't put it back on the table; "more" still adds on top.
+   */
+  closed?: boolean;
 }
 
 /**

@@ -71,9 +71,10 @@ export function pileSize(col: Collection, pile: string, clock: DayClock): number
   if (!days.length) return PILE_START;
   const done = doneFromPile(col, pile, clock.rolloverHour, days[0][0]);
   let size = PILE_START;
-  for (const [day, { deal, more, all }] of days) {
+  for (const [day, { deal, more, all, closed }] of days) {
     const asked = more - all; // "10 more"; "All N" is a one-off
-    const unfinished = (done.get(day)?.size ?? 0) < deal + asked;
+    const ranOut = closed !== undefined && closed.more === more; // finished, with fewer cards than dealt
+    const unfinished = !ranOut && (done.get(day)?.size ?? 0) < deal + asked;
     size += (asked > 0 ? PILE_STEP : 0) - (unfinished ? PILE_STEP : 0);
     size = Math.max(PILE_MIN, Math.min(PILE_MAX, size));
   }
@@ -119,6 +120,8 @@ export class PileView {
   /** Tucked under the pile today, oldest first. */
   readonly againToday: EntityId[] = [];
   private readonly waiting = new Set<EntityId>();
+  /** Today's slots once the pile ran out (`pile_dealt.closed`), "more" since included. */
+  private readonly slots?: number;
   private readonly doneToday = new Set<EntityId>();
   /** The pile's words, without cards tucked under other piles. */
   private readonly source: readonly Card[];
@@ -132,6 +135,7 @@ export class PileView {
     const d = col.deals.get(pile)?.get(this.today);
     this.dealt = d ? d.deal + d.more : 0;
     this.more = d?.more ?? 0;
+    if (d?.closed) this.slots = d.closed.n + (d.more - d.closed.more);
     this.completed = doneFromPile(col, pile, clock.rolloverHour, this.today).get(this.today) ?? new Set();
     const tucked: Card[] = [];
     for (const c of this.source) {
@@ -150,6 +154,15 @@ export class PileView {
     return studyDay(ts, this.i.clock.tzOffsetMin, this.i.clock.rolloverHour);
   }
 
+  /**
+   * Ran out with slots unused: what `pile_dealt.closed` records (how many it
+   * held), or undefined when it was drawn to the end of its deal, or already closed.
+   */
+  closing(): number | undefined {
+    if (!this.dealt || this.freshSlots === 0) return undefined;
+    return this.completed.size + this.waitingOpen;
+  }
+
   /** Waiting cards that hold one of today's slots (not answered right from it today). */
   private get waitingOpen(): number {
     let n = 0;
@@ -163,7 +176,7 @@ export class PileView {
    * it would get.
    */
   private get freshSlots(): number {
-    this.preview ??= this.dealt || this.dealSize();
+    this.preview ??= this.slots ?? (this.dealt || this.dealSize());
     return Math.max(0, this.preview - this.completed.size - this.waitingOpen);
   }
   private preview?: number;
@@ -240,9 +253,13 @@ export class PileView {
     return ranked.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]).map((r) => r.card);
   }
 
-  /** Cards that could be drawn into the pile now (twin gap ignored): due ones, then new words; wide, every word once. */
+  /** Cards that could be drawn into the pile now: due ones, then new words, not within the twin gap; wide, every word once. */
   available(): number {
-    return this.i.wide ? this.wideCards().length : this.dueCards().length + this.newCards().length;
+    if (this.i.wide) return this.wideCards().length;
+    let n = 0;
+    for (const d of this.dueCards()) if (!this.twinHot(d.card)) n++;
+    for (const c of this.newCards()) if (!this.twinHot(c)) n++;
+    return n;
   }
 
   /** Whether a sibling of this card was answered within the twin gap. */
@@ -286,7 +303,11 @@ export class PileView {
     return again === undefined ? null : this.draw(again, "again");
   }
 
-  /** A card chosen now: due ones weakest first, then new words (wide: every word once); twins of just-answered cards last. */
+  /**
+   * A card chosen now: due ones weakest first, then new words, never a face
+   * whose twin was answered within the hour (it came straight back as "one more
+   * word" at a pile's end); wide, every word once, such twins last.
+   */
   private choose(free: (c: Card) => boolean, fits: (c: Card) => boolean): Draw | null {
     if (this.i.wide) {
       const cards = this.wideCards(fits).filter(free);
@@ -298,11 +319,7 @@ export class PileView {
     if (cool) return { card: cool.card.id, kind: "due", p: cool.p };
     const fresh = this.newCards().filter(free);
     const coolNew = fresh.find((c) => !this.twinHot(c));
-    if (coolNew) return { card: coolNew.id, kind: "new" };
-    // Only twins of just-answered cards left: better than nothing.
-    if (due[0]) return { card: due[0].card.id, kind: "due", p: due[0].p };
-    if (fresh[0]) return { card: fresh[0].id, kind: "new" };
-    return null;
+    return coolNew ? { card: coolNew.id, kind: "new" } : null;
   }
 
   private draw(id: EntityId, kind: DrawKind): Draw {

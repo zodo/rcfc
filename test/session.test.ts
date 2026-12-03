@@ -205,27 +205,41 @@ describe("piles", () => {
     clock.advance(20 * DAY); // both faces of every word are due now
     const s = await sitting(d);
     const order = await run(s);
-    expect(order).toHaveLength(6);
-    for (let i = 1; i < order.length; i++) expect(order[i].replace("'", "")).not.toBe(order[i - 1].replace("'", ""));
-    // Within the first hour, twins of the words answered so far wait until other words are done.
-    expect(new Set(order.slice(0, 3).map((w) => w.replace("'", ""))).size).toBe(3);
+    await s.closing; // recorded that it ran out
+    // One face per word: the other one, just answered, would come straight back as "one more word".
+    expect(order).toHaveLength(3);
+    expect(new Set(order.map((w) => w.replace("'", ""))).size).toBe(3);
+    // The pile ran out with slots unused: it stays finished today, even once the twins cool down.
+    clock.advance(2 * HOUR);
+    const later = await sitting(d);
+    expect(later.view().left()).toBe(0);
+    expect(later.next()).toBeNull();
+    // More still deals them.
+    expect(later.moreCount()).toBe(3);
+    await later.more();
+    expect(await run(later)).toHaveLength(3);
   });
 
   it("cards under the top keep the colour their edge showed", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
-    await d.deck(8);
+    await d.deck(16);
     await run(await sitting(d)); // white sides learned today
     clock.advance(DAY);
     await run(await sitting(d)); // cream sides the next day
-    clock.advance(30 * DAY); // both sides of every word due: a mixed pile
+    clock.advance(30 * DAY); // both sides of every word due
+    // Half the words' white sides answered elsewhere a while ago: their cream sides make a mixed pile.
+    const fronts = [...d.store.col.cards.values()].filter((c) => c.template === "forward").slice(0, 8);
+    for (const c of fronts) await d.store.answer(c, 3, 1000);
+    clock.advance(2 * HOUR);
     const s = await sitting(d);
     let n = s.next()!;
     let faces = s.faces(5);
     const seen = new Set(faces);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 20; i++) {
       await s.answer(d.store.col.cards.get(n.pick.card)!, 3, 1000);
       await s.refresh(d.store.col.cards.get(n.pick.card)!);
+      if (!faces.length) break; // the last card
       n = s.next()!;
       expect(d.store.col.cards.get(n.pick.card)!.template).toBe(faces[0]); // the peeked card, now on top
       const now = s.faces(5);
@@ -306,7 +320,7 @@ describe("piles", () => {
     clock.advance(18 * HOUR); // forgotten again: due (fake engine: P = 0.9 after half a day)
     const order = await run(await sitting(d));
     expect(order.slice(0, 2)).toEqual(["palabra 0", "palabra 9"]); // due first, then the word asked for
-    expect(order.indexOf("palabra 0'")).toBeGreaterThan(1); // its other face waits
+    expect(order).not.toContain("palabra 0'"); // its other face waits (twin gap)
   });
 
   it("the table shows the pile before it is dealt, and study starts with the card it showed", async () => {

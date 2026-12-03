@@ -175,6 +175,9 @@ export class StudySession {
     await this.store.append([this.store.factory.make<PileDealt>("pile_dealt", all ? { pile: this.pile, day, n, more, all } : { pile: this.pile, day, n, more })]);
   }
 
+  /** Recording that the pile ran out (`pile_dealt.closed`), while it is being written. */
+  closing?: Promise<unknown>;
+
   /** The top card and how many cards are left (it included); null when the pile is empty. */
   next(): { pick: Draw; left: number } | null {
     const v = this.view();
@@ -184,7 +187,15 @@ export class StudySession {
       this.screen.top = this.screen.under ?? v.next();
       this.screen.under = null;
     }
-    if (!this.screen.top) return null;
+    if (!this.screen.top) {
+      // Ran out before its deal did: it stays finished today.
+      const n = this.closing ? undefined : v.closing();
+      if (n !== undefined)
+        this.closing = this.store
+          .append([this.store.factory.make<PileDealt>("pile_dealt", { pile: this.pile, day: v.today, n, more: false, closed: true })])
+          .finally(() => (this.closing = undefined));
+      return null;
+    }
     return { pick: this.screen.top, left: Math.max(1, v.left()) };
   }
 
