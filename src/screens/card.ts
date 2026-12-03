@@ -570,6 +570,17 @@ function open(note?: Note, over?: { leave: () => void }): void {
     draw(false);
   };
 
+  /** Swap in another translation of the same meaning: the example stays, and the picture (it shows the meaning). */
+  const chooseAlt = (text: string) => {
+    if (!shown || busy) return;
+    const was = picKey(frontNow(), back.value, details);
+    ink.write(back, text);
+    if (drawnFor === was) drawnFor = picKey(frontNow(), back.value, details);
+    update();
+    renderFill();
+    checkDup();
+  };
+
   /** Take the suggested form of the word ("el banco" for "banco"); the translation and picture stay. */
   const takeSuggestion = () => {
     if (!suggestion || busy) return;
@@ -608,11 +619,21 @@ function open(note?: Note, over?: { leave: () => void }): void {
     const others = (field: "word" | "translation", lang: string) =>
       options.flatMap((o, i) => (i === chosen ? [] : [" · ", h("button", { type: "button", class: "link", lang, onclick: () => choose(i) }, o[field])])).slice(1);
     const or = (field: "word" | "translation", lang: string): (Node | string)[] => (options.length > 1 ? [t("or: "), ...others(field, lang)] : []);
+    // The translation's: the chosen meaning's other translations first (the one swapped out among them), then the other meanings.
+    const orTranslation = (): (Node | string)[] => {
+      const o = options[chosen];
+      const now = cleanFill(back.value).toLocaleLowerCase();
+      const syn = o ? [o.translation, ...(o.alts ?? [])].filter((a) => cleanFill(a).toLocaleLowerCase() !== now) : [];
+      const links = syn.map((a) => h("button", { type: "button", class: "link", lang: to, onclick: () => chooseAlt(a) }, a));
+      const rest = others("translation", to).filter((n) => typeof n !== "string");
+      const all = [...links, ...rest];
+      return all.length ? [t("or: "), ...all.flatMap((n, i) => (i ? [" · ", n] : [n]))] : [];
+    };
     const typedWord = !auto.has("front") && suggestion && cleanFill(front.value) !== cleanFill(suggestion);
     wordFill.replaceChildren(
       ...(typedWord ? tx("did you mean {word}?", { word: h("button", { type: "button", class: "link", lang: from!, onclick: takeSuggestion }, suggestion) }) : place === "front" && auto.has("front") ? or("word", from!) : []),
     );
-    transFill.replaceChildren(...(place === "back" && auto.has("back") ? or("translation", to) : []));
+    transFill.replaceChildren(...(place === "back" && auto.has("back") ? orTranslation() : []));
     // Looking it up: the pencil waits on the first place still to be filled in (the word or translation,
     // then the example), so it goes from one to the next and never leaves the card in between.
     const awaited = asking ? ([filledPlace(asking), cloze() ? undefined : "example"] as const).filter((p): p is FillPlace => !!p) : [];

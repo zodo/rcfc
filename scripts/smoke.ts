@@ -766,15 +766,17 @@ async function run(s: Browser, url: string) {
   await s.until("Words", `document.querySelector(".list button.word") && !document.querySelector("header.sub")`);
   if (await s.js<boolean>(`return [...document.querySelectorAll(".list button.word")].some((b) => b.textContent.includes("el sol"));`)) throw new Error("a card left unsaved was added");
 
-  log("the card fills itself in: the translation and an example; another meaning swaps in; a typed translation brings the word");
+  log("the card fills itself in: the translation and an example; another translation, then another meaning swaps in; a typed translation brings the word");
   await s.click("button[aria-label='Add a word']");
   await s.until("a blank card", `document.querySelector("input[name=front]")?.value === ""`);
   await s.type("input[name=front]", "el perro");
   await s.js(`document.activeElement.blur();`);
   await s.until("translation and example filled in", `document.querySelector("input[name=back]").value === "el perro (en)" && document.querySelector("input[name=example]").value === "el perro, el perro: dev example."`);
-  await s.until("another meaning offered", `document.querySelector(".ed-side.known .ed-fill")?.textContent === "or: el perro (en) 2"`);
+  await s.until("another translation and another meaning offered", `document.querySelector(".ed-side.known .ed-fill")?.textContent === "or: el perro (en) too · el perro (en) 2"`);
   await shot(s, "add-filled");
   await s.click(".ed-side.known .ed-fill button");
+  await s.until("another translation swapped in, the example kept", `document.querySelector("input[name=back]").value === "el perro (en) too" && document.querySelector("input[name=example]").value === "el perro, el perro: dev example." && document.querySelector(".ed-side.known .ed-fill")?.textContent === "or: el perro (en) · el perro (en) 2"`);
+  await s.click(".ed-side.known .ed-fill button:last-child");
   await s.until("swapped in", `document.querySelector("input[name=back]").value === "el perro (en) 2" && document.querySelector("input[name=example]").value === "el perro, el perro: dev example. 2" && document.querySelector(".ed-side.known .ed-fill")?.textContent === "or: el perro (en)"`);
   await s.click("button.ed-add", "Add");
   await s.until("el perro added as filled in", `[...document.querySelectorAll(".ed-added-row")].some((r) => r.textContent.includes("el perro (en) 2"))`);

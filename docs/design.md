@@ -198,7 +198,7 @@ Adding a word creates the card immediately; anything the app adds to it later ar
 **Filling in**
 
 The card editor fills in what the user didn't type, at the same typing pause that draws the picture. The side typed into says which language it is, so nothing is detected:
-- the word typed: its translation, an example and its other meanings ("or: bench", a tap swaps it in with its own example, and the picture follows);
+- the word typed: its translation, an example and its other meanings ("or: bench", a tap swaps it in with its own example, and the picture follows), and before those other translations of the same meaning ("or: weary · worn out · …" for cansado; a tap swaps only the translation, the example and picture stay, and the one swapped out is offered back);
 - the translation typed: the word (with its article where nouns take one), an example and other usual words for it;
 - both typed: an example, if the user hasn't written one.
 

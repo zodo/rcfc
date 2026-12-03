@@ -45,6 +45,19 @@ describe("fill prompts", () => {
     expect(f.suggest).toBe("el banco"); // left out, taken from the word the options give
   });
 
+  it("offers other translations of a typed word's meaning, never the translation itself or another meaning's", () => {
+    const f = parseFill({ options: [
+      { word: "cansado", translation: "tired", example: "Estoy cansado.", alts: ["weary", "Tired", "tired out", "worn out", "weary", "", "exhausted", "sleepy", "fed up"] },
+      { word: "cansado", translation: "fed up", example: "Estoy cansado de esto.", alts: ["tired"] },
+    ] }, es({ word: "cansado" }));
+    expect(f.options[0].alts).toEqual(["weary", "worn out", "exhausted"]);
+    expect(f.options[1].alts).toBeUndefined();
+    const both = parseFill({ options: [{ word: "gato", translation: "cat", example: "El gato.", alts: ["kitty"] }] }, es({ word: "gato", translation: "cat" }));
+    expect(both.options[0].alts).toBeUndefined();
+    expect(fillMessages(es({ word: "banco" }))[0].content).toContain('"alts"');
+    expect(fillMessages(es({ translation: "bench" }))[0].content).not.toContain('"alts"');
+  });
+
   it("suggests only a different form, and never for a translation's word", () => {
     expect(parseFill({ suggest: "comer", options: [{ word: "comer", translation: "to eat", example: "Me gusta comer." }] }, es({ word: "comí" })).suggest).toBe("comer");
     expect(parseFill({ suggest: "La Mano", options: [{ word: "la mano", translation: "hand", example: "" }] }, es({ word: "la mano" })).suggest).toBeUndefined();

@@ -12,12 +12,14 @@ export { languageName };
 
 export const FILL_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 /** Bump when the prompt or the reply's shape changes: cached replies are keyed by it. */
-export const FILL_VERSION = 3;
+export const FILL_VERSION = 5;
 /** Estimated neurons per fill (~700 tokens in, ~250 out on Gemma 4 26B), rounded up. Cached fills cost nothing. */
 export const NEURONS_PER_FILL = 15;
 export const MAX_FILL_TEXT = 120;
 /** Meanings offered at most: the one filled in and two to swap in. */
 export const MAX_OPTIONS = 3;
+/** Other translations of one meaning offered at most (a typed word only). */
+export const MAX_ALTS = 3;
 
 export interface FillRequest {
   /** Studied language (the white side). */
@@ -35,6 +37,8 @@ export interface FillOption {
   word: string;
   translation: string;
   example: string;
+  /** A typed word only: other common translations of this same meaning (synonyms), offered to swap in; the example and picture stay. */
+  alts?: string[];
 }
 
 export interface Fill {
@@ -93,6 +97,7 @@ export function fillMessages(r: FillRequest): { role: "system" | "user"; content
   if (kind === "word") {
     task = [
       `The learner typed a ${from} word. Return its meanings, most common first: 1 to ${MAX_OPTIONS} options, one per clearly different meaning, each meaning its own option (e.g. Spanish "banco": "bank" and "bench" are two options); never two options for synonyms of one meaning; a word with one meaning gets one option.`,
+      `"alts" in each option: up to ${MAX_ALTS} other ${to} words a learner might write on the card for that same meaning instead of "translation": real synonyms a bilingual dictionary also gives (e.g. "cansado": "tired", alts ["weary", "worn out"]), each like "translation". Never a definition or explanation, a broader or vaguer word, the translation with more words added, or another meaning's translation. [] when there is no such word; fewer is better than a weak one.`,
       `"suggest": the word in the form above if what was typed differs from it (another form of the word, a misspelling, a missing article); else null.`,
       `If what was typed is not ${from}, or not a word at all, return the closest ${from} word in "suggest" and options for it.`,
     ].join("\n");
@@ -110,8 +115,9 @@ export function fillMessages(r: FillRequest): { role: "system" | "user"; content
     ].join("\n");
     user = `${from} word: ${w}\n${to} translation: ${t}`;
   }
+  const alts = kind === "word" ? `, "alts": ["..."]` : "";
   return [
-    { role: "system", content: `${rules(r)}\n\n${task}\n\nReturn JSON: {"options": [{"word": "...", "translation": "...", "example": "..."}], "suggest": string or null}` },
+    { role: "system", content: `${rules(r)}\n\n${task}\n\nReturn JSON: {"options": [{"word": "...", "translation": "...", "example": "..."${alts}}], "suggest": string or null}` },
     { role: "user", content: user },
   ];
 }
@@ -125,7 +131,7 @@ export const FILL_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        properties: { word: { type: "string" }, translation: { type: "string" }, example: { type: "string" } },
+        properties: { word: { type: "string" }, translation: { type: "string" }, example: { type: "string" }, alts: { type: "array", items: { type: "string" } } },
         required: ["word", "translation", "example"],
       },
     },
@@ -172,7 +178,7 @@ export function parseFill(reply: unknown, r: FillRequest): Fill {
   for (const raw of Array.isArray(o.options) ? o.options : []) {
     if (!raw || typeof raw !== "object") continue;
     const x = raw as Record<string, unknown>;
-    const opt = { word: tidy(x.word, MAX_FILL_TEXT), translation: tidy(x.translation, MAX_FILL_TEXT), example: tidy(x.example, 300) };
+    const opt: FillOption = { word: tidy(x.word, MAX_FILL_TEXT), translation: tidy(x.translation, MAX_FILL_TEXT), example: tidy(x.example, 300) };
     lemma ||= opt.word;
     if (kind === "example") {
       opt.word = w;
@@ -182,8 +188,17 @@ export function parseFill(reply: unknown, r: FillRequest): Fill {
     // The side to fill must be there, and a meaning offered twice is one.
     const filled = kind === "translation" ? opt.word : opt.translation;
     if (!filled || options.some((p) => same(kind === "translation" ? p.word : p.translation, filled))) continue;
+    if (kind === "word" && Array.isArray(x.alts)) opt.alts = x.alts.map((a) => tidy(a, MAX_FILL_TEXT)).filter((a) => a) as string[];
     options.push(opt);
     if (options.length === (kind === "example" ? 1 : MAX_OPTIONS)) break;
+  }
+  // A synonym is no synonym when it is the translation itself (or it with words added), said before, or another meaning's translation.
+  for (const o of options) {
+    if (!o.alts) continue;
+    const longer = (a: string) => clean(a).toLocaleLowerCase().startsWith(`${clean(o.translation).toLocaleLowerCase()} `); // "to miss someone" for "to miss"
+    const alts = o.alts.filter((a, i, all) => !same(a, o.translation) && !longer(a) && all.findIndex((b) => same(a, b)) === i && !options.some((p) => same(p.translation, a))).slice(0, MAX_ALTS);
+    if (alts.length) o.alts = alts;
+    else delete o.alts;
   }
   const said = tidy(o.suggest, MAX_FILL_TEXT);
   const suggest = kind === "translation" ? "" : said && said.toLowerCase() !== "null" ? said : lemma;
@@ -242,7 +257,7 @@ export function devFill(r: FillRequest): Fill {
   if (kind === "word")
     return {
       options: [
-        { word: w, translation: `${w} (${r.to})`, example: ex(w) },
+        { word: w, translation: `${w} (${r.to})`, example: ex(w), alts: [`${w} (${r.to}) too`] },
         { word: w, translation: `${w} (${r.to}) 2`, example: `${ex(w)} 2` },
       ],
     };
