@@ -33,8 +33,6 @@ const locale: Locale = {
     "{n} rows repeated in the reply": { one: "{n} row repeated in the reply", other: "{n} rows repeated in the reply" },
     "{n} rows couldn't be read ({why})": { one: "{n} row couldn't be read ({why})", other: "{n} rows couldn't be read ({why})" },
     "{n} words added": { one: "{n} word added", other: "{n} words added" },
-    "also in {pile}": "also in {pile}",
-    "and {n} done in another pile": { one: "and {n} done in another pile", other: "and {n} done in another pile" },
     "{n} cards": { one: "{n} card", other: "{n} cards" },
     "The account with this sync code has {n} words.": { one: "The account with this sync code has {n} word.", other: "The account with this sync code has {n} words." },
     "Your {n} words on this device are added to it for good, and this device stays in step with it from now on.": {

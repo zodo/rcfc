@@ -226,8 +226,6 @@ const locale: Locale = {
     Welcome: "Boas-vindas",
     "{pile}: add words": "{pile}: adicionar palavras",
     "{pile}: more cards": "{pile}: mais cartões",
-    "also in {pile}": "também em {pile}",
-    "and {n} done in another pile": { one: "e {n} feita em outra pilha", other: "e {n} feitas em outra pilha" },
     "done for today": "pronto por hoje",
     "nothing due": "nada pendente",
     "Study {pile}": "Estudar {pile}",

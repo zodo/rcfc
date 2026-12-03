@@ -360,11 +360,6 @@ export class StudySession {
     return [...this.view().completed].reverse();
   }
 
-  /** This pile's cards done today in another one. */
-  doneElsewhere(): number {
-    return this.view().elsewhere();
-  }
-
   /** Words in this pile never studied (none left: offer adding words). */
   unseenLeft(): number {
     return this.store.unseenWords(this.source()).length;

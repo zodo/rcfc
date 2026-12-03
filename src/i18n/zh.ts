@@ -226,8 +226,6 @@ const locale: Locale = {
     Welcome: "欢迎",
     "{pile}: add words": "{pile}：添加单词",
     "{pile}: more cards": "{pile}：更多卡片",
-    "also in {pile}": "也在{pile}牌堆里",
-    "and {n} done in another pile": { other: "另有 {n} 张在别的牌堆里完成" },
     "done for today": "今天完成了",
     "nothing due": "今天没有",
     "Study {pile}": "学习 {pile}",

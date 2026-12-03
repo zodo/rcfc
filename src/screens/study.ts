@@ -267,9 +267,7 @@ class Table {
     // Today's words known now or no longer, written down for the Claude connector.
     if (fresh) void refreshStatuses(null, [...new Set(s.doneToday().map((id) => app.store.col.cards.get(id)?.note_id ?? 0))]).catch(() => {});
     const title = h("div", { class: "finish-title" }, !done ? t("Nothing due") : rounds ? t("Bonus done") : t("Done for today"));
-    // Words of this pile done today in another one: why it's shorter than it was.
-    const elsewhere = s.doneElsewhere();
-    const fin = h("div", { class: "finish" }, done ? checks(rounds, fresh, this.seed) : null, title, elsewhere ? h("div", { class: "finish-also" }, tn(elsewhere, "and {n} done in another pile")) : null);
+    const fin = h("div", { class: "finish" }, done ? checks(rounds, fresh, this.seed) : null, title);
     // Words not done today: more, and all of them on a sticker that has more than that left.
     const more = s.moreCount();
     const rest = s.restCount();

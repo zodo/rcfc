@@ -75,7 +75,6 @@ let drawn = 0;
 /** One pile's spot (a language's or a sticker's): its pile, or the outline a finished pile leaves; `key` = what it shows. */
 function spot(s: StudySession, label: string): { el: HTMLElement; key: string } {
   const name = h("div", { class: "pile-name" }, s.label === undefined ? label : stickerTag(app.store.col.liveLabel(s.label)!));
-  const also = alsoIn(s);
   const seed = derivedEntityId(s.pile) % 233280; // the pile's own poses, the same every time
   if (s.label !== undefined && s.allCount() === 0) {
     const id = s.label;
@@ -88,7 +87,7 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
     const done = s.doneToday().length;
     const rounds = s.rounds();
     const b = h("button", { class: "spot finished", "aria-label": t("{pile}: more cards", { pile: label }), onclick: () => open(s) }, crossed(crossedN, seed), done ? checks(rounds) : null);
-    return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, done ? t("done for today") : t("nothing due")), also), key: `finished:${done}:${rounds}:${crossedN}` };
+    return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, done ? t("done for today") : t("nothing due"))), key: `finished:${done}:${rounds}:${crossedN}` };
   }
   const coming = s.upcoming(AHEAD);
   void app.pictures.ahead(coming);
@@ -109,18 +108,7 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   };
   const b = h("button", { class: "spot", "aria-label": t("Study {pile}", { pile: label }), onclick: study }, pile);
   b.style.setProperty("--thick", `${Math.round(faces.length * CARD_PX)}px`);
-  return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, tn(n.left, "{n} cards")), also), key: `${n.pick.card}:${n.left}:${faces.join(",")}:${crossedN}` };
-}
-
-/**
- * Under a sticker's spot: the language piles its words are also in (a word
- * done in one pile is done in all, so the counts move together).
- */
-function alsoIn(s: StudySession): HTMLElement | null {
-  if (s.label === undefined) return null;
-  const { col } = app.store;
-  const langs = [...new Set(col.labelNotes(s.label).map((n) => n.lang_pair.from))];
-  return langs.length ? h("div", { class: "pile-also" }, t("also in {pile}", { pile: langs.map(langName).join(", ") })) : null;
+  return { el: h("div", { class: "pile-cell" }, askew(b, seed), name, h("div", { class: "pile-count" }, tn(n.left, "{n} cards"))), key: `${n.pick.card}:${n.left}:${faces.join(",")}:${crossedN}` };
 }
 
 /** Today's cards from a pile, crosswise under it as in study (src/ui/crossed.ts): one card, its edges as thick as they are many. */

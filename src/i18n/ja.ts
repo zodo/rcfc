@@ -226,8 +226,6 @@ const locale: Locale = {
     Welcome: "ようこそ",
     "{pile}: add words": "{pile}: 単語を追加",
     "{pile}: more cards": "{pile}: カードをもっと",
-    "also in {pile}": "{pile}の山にもあります",
-    "and {n} done in another pile": { other: "ほかの山で {n} 枚済み" },
     "done for today": "今日はここまで",
     "nothing due": "今日の分なし",
     "Study {pile}": "{pile} を学習",
