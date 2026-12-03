@@ -230,6 +230,8 @@ const locale: Locale = {
     Welcome: "Вітаю",
     "{pile}: add words": "{pile}: додати слова",
     "{pile}: more cards": "{pile}: ще картки",
+    "also in {pile}": "ще в стопці «{pile}»",
+    "and {n} done in another pile": { one: "і ще {n} — в іншій стопці", few: "і ще {n} — в іншій стопці", many: "і ще {n} — в іншій стопці", other: "і ще {n} — в іншій стопці" },
     "done for today": "на сьогодні все",
     "nothing due": "на сьогодні нічого",
     "Study {pile}": "Вчити: {pile}",

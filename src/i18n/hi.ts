@@ -226,6 +226,8 @@ const locale: Locale = {
     Welcome: "स्वागत है",
     "{pile}: add words": "{pile}: शब्द जोड़ें",
     "{pile}: more cards": "{pile}: और कार्ड",
+    "also in {pile}": "{pile} ढेर में भी",
+    "and {n} done in another pile": { one: "और {n} दूसरे ढेर में हो गया", other: "और {n} दूसरे ढेर में हो गए" },
     "done for today": "आज के लिए हो गया",
     "nothing due": "आज कुछ नहीं",
     "Study {pile}": "{pile} पढ़ें",

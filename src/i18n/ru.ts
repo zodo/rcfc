@@ -234,6 +234,8 @@ const locale: Locale = {
     Welcome: "Привет",
     "{pile}: add words": "{pile}: добавить слова",
     "{pile}: more cards": "{pile}: ещё карточки",
+    "also in {pile}": "ещё в стопке «{pile}»",
+    "and {n} done in another pile": { one: "и ещё {n} — в другой стопке", few: "и ещё {n} — в другой стопке", many: "и ещё {n} — в другой стопке", other: "и ещё {n} — в другой стопке" },
     "done for today": "на сегодня всё",
     "nothing due": "на сегодня ничего",
     "Study {pile}": "Учить: {pile}",

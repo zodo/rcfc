@@ -327,6 +327,13 @@ export class PileView {
     return p === undefined ? { card: id, kind } : { card: id, kind, p };
   }
 
+  /** The pile's cards done today from another pile (a word done in one pile is done in all). */
+  elsewhere(): number {
+    let n = 0;
+    for (const id of this.doneToday) if (!this.completed.has(id)) n++;
+    return n;
+  }
+
   /** Whether a card on screen can no longer lie there: done for today (wide: its word answered right from this pile since "All"). */
   isDone(id: EntityId): boolean {
     if (!this.i.wide) return this.doneToday.has(id);
