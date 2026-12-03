@@ -146,6 +146,24 @@ describe("readImport: more than the prompt asks for", () => {
     expect(byWord["sin fecha"].created).toBeUndefined();
   });
 
+  it("reads a reply copied through a messenger: curly quotes and blank lines between rows", () => {
+    const r = readImport(fixture("chatgpt_telegram.csv"));
+    expect(r.errors).toEqual([]);
+    expect(r.rows.length).toBe(100);
+    expect(new Set(r.rows.map((x) => `${x.lang}>${x.to}`))).toEqual(new Set(["es>en"]));
+    const ambiente = r.rows.find((x) => x.word === "el ambiente")!;
+    expect([ambiente.translation, ambiente.example, ambiente.stickers]).toEqual(["environment, atmosphere", "El ambiente en la fiesta era muy alegre.", ["naturaleza", "carácter"]]);
+    expect(readImport("word,translation,lang,to\nla cuenta,„the bill, please“,es,en\nel sí,«yes»,es,en").rows.map((x) => x.translation)).toEqual(["the bill, please", "«yes»"]);
+  });
+
+  it("refuses a row whose columns a comma moved, never reading a sentence as its language", () => {
+    const r = readImport("word,translation,example,lang,to\nel ambiente,environment, atmosphere,El ambiente es alegre.,es,en\nel perro,dog,El perro ladra.,es,en");
+    expect(r.rows.map((x) => x.word)).toEqual(["el perro"]);
+    expect(r.errors.map((e) => e.line)).toEqual([2]);
+    expect(langCode("El ambiente es alegre.")).toBeUndefined();
+    expect([langCode("el"), langCode("es-MX"), langCode("pt_BR"), langCode("es (Spain)"), langCode("Spanish")]).toEqual(["el", "es", "pt", "es", "es"]);
+  });
+
   it("ends an unfenced table at the blank line before the chat text", () => {
     const r = readImport('word,translation\nperro,dog\n\nLet me know if you want "more" words, or other topics!');
     expect(r.rows.map((x) => x.word)).toEqual(["perro"]);

@@ -153,8 +153,10 @@ function languageNames(): Map<string, string> {
 export function langCode(raw: string): string | undefined {
   const s = raw.trim();
   if (!s) return undefined;
-  const word = s.toLowerCase().split(/[-_\s(]/)[0];
-  if (word.length <= 3 && isLang(word)) return baseLang(word);
+  // A code only when the cell is one ("es", "es-MX", "es (Spain)"): a sentence the
+  // columns shifted into starts "El …", and el is Greek.
+  const code = /^([a-z]{2,3})(?:[-_][a-z0-9]{1,8})*(?:\s*\(.*\))?$/i.exec(s)?.[1].toLowerCase();
+  if (code && isLang(code)) return baseLang(code);
   return languageNames().get(squash(s)) ?? languageNames().get(squash(s.replace(/\(.*\)/, "")));
 }
 
@@ -269,6 +271,30 @@ function chunks(text: string): Chunk[] {
 
 const SEPARATORS = [",", "\t", ";", "|"];
 
+const OPEN = "“„«";
+const CLOSE = "”“»";
+
+/**
+ * A cell in typographic quotes (“a, b”, „a, b“, «a, b»: a chat or messenger turns
+ * the reply's straight quotes into these) holding the separator, in straight
+ * quotes, so the separator stays inside it. Cells without one are left as written.
+ */
+export function straightQuotes(line: string, sep: string): string {
+  if (![...OPEN].some((q) => line.includes(q))) return line;
+  const e = sep.replace(/[|\\]/g, "\\$&");
+  const cell = new RegExp(`(^|${e})([ \\t]*)[${OPEN}]([^${OPEN}${CLOSE.slice(0, 1)}»\\n]*?)[${CLOSE}][ \\t]*(?=${e}|$)`, "g");
+  return line.replace(cell, (all, before: string, _sp: string, inner: string) => (inner.includes(sep) ? `${before}"${inner.replace(/"/g, '""')}"` : all));
+}
+
+/** How many cells a line splits into. */
+function cellCount(line: string, sep: string): number {
+  try {
+    return parseCsv(line, sep)[0]?.values.length ?? 0;
+  } catch {
+    return loose(line, sep).length;
+  }
+}
+
 /** A markdown table row: "| a | b |" → ["a", "b"]; its "|---|" line → []. */
 function pipeCells(line: string): string[] | undefined {
   const t = line.trim();
@@ -282,6 +308,8 @@ const loose = (line: string, sep: string) => line.split(sep).map((c) => c.trim()
 
 interface Table {
   header: Header;
+  /** Cells in the header row: a row with more was split by a separator inside a cell. */
+  width: number;
   records: { line: number; values: string[] }[];
 }
 
@@ -301,16 +329,24 @@ function tableIn(c: Chunk): Table | undefined {
         if (!cells) break;
         if (cells.length) records.push({ line: c.line + j, values: cells });
       }
-      return { header, records };
+      return { header, width: pipes.length, records };
     }
     for (const sep of SEPARATORS.slice(0, 3)) {
       if (!l.includes(sep)) continue;
       const header = mapHeader(loose(l, sep));
       if (!header) continue;
-      // Outside a code block the table ends at the first blank line: chat text follows it.
+      const width = loose(l, sep).length;
+      // Outside a code block the table ends at a blank line followed by chat text; a
+      // blank line between rows (a copy from a messenger adds them) doesn't end it when
+      // the table is wide enough that chat text won't split into as many cells.
       let end = lines.length;
-      if (!c.fenced) for (let j = i + 1; j < lines.length; j++) if (!lines[j].trim()) { end = j; break; }
-      const body = lines.slice(i, end).join("\n");
+      if (!c.fenced)
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim()) continue;
+          const next = lines.findIndex((x, k) => k > j && x.trim());
+          if (width < 4 || next < 0 || cellCount(straightQuotes(lines[next], sep), sep) !== width) { end = j; break; }
+        }
+      const body = lines.slice(i, end).map((x) => straightQuotes(x, sep)).join("\n");
       let records: Table["records"];
       try {
         records = parseCsv(body, sep).map((r) => ({ line: c.line + i + r.line - 1, values: r.values }));
@@ -318,7 +354,7 @@ function tableIn(c: Chunk): Table | undefined {
         if (!(e instanceof CsvError)) throw e;
         records = lines.slice(i, end).flatMap((x, k) => (x.trim() ? [{ line: c.line + i + k, values: loose(x, sep) }] : []));
       }
-      return { header, records: records.slice(1) };
+      return { header, width, records: records.slice(1) };
     }
   }
   return undefined;
@@ -347,6 +383,14 @@ export function readImport(text: string): ReadResult {
       if (v.every((x) => !x.trim())) continue;
       // A row that repeats the header (blocks glued together) is not a word.
       if (mapHeader(v)) continue;
+      // More cells than the header: a separator inside a cell moved the columns, so
+      // the language column may hold a sentence ("El …" read as Greek). Refused, never
+      // guessed at; a table without language columns keeps the row (extra cells dropped).
+      const named = t.header.cols.has("lang") || t.header.cols.has("to");
+      if (named && v.length > t.width && v.slice(t.width).some((x) => x.trim())) {
+        errors.push({ line: r.line, message: "more cells than the header (a comma inside a cell without quotes?)" });
+        continue;
+      }
       const id = at(v, "id").replace(/^#/, "");
       if (/^\d{1,16}$/.test(id) && Number(id) > 0) {
         const c: ChangeRow = { line: r.line, id: Number(id), word: at(v, "word"), translation: at(v, "translation"), example: at(v, "example"), note: at(v, "note"), translationNote: at(v, "translationNote"), stickers: at(v, "stickers"), status: at(v, "status") };
