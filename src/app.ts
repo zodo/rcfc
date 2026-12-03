@@ -194,10 +194,17 @@ function aboveKeyboard(el: HTMLElement): () => void {
     const covered = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
     el.style.bottom = covered > 1 ? `${covered + 12}px` : "";
     el.style.maxHeight = `${vv.height - 24}px`;
+    // The field typed in stays in sight: the sheet shrank under it as the keyboard came up.
+    const f = document.activeElement;
+    if (!(f instanceof HTMLElement) || f === el || !el.contains(f)) return;
+    const box = el.getBoundingClientRect(), at = f.getBoundingClientRect();
+    if (at.bottom > box.bottom - 8) el.scrollTop += at.bottom - box.bottom + 8;
+    else if (at.top < box.top + 8) el.scrollTop -= box.top + 8 - at.top;
   };
   fit();
   vv.addEventListener("resize", fit);
   vv.addEventListener("scroll", fit);
+  el.addEventListener("focusin", fit);
   return () => {
     vv.removeEventListener("resize", fit);
     vv.removeEventListener("scroll", fit);
