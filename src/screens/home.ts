@@ -107,6 +107,7 @@ function spot(s: StudySession, label: string): { el: HTMLElement; key: string } 
   }
   pile.appendChild(topCard(n.pick.card));
   if (bundle) {
+    pile.classList.add("bundle");
     const tag = stickerTag(app.store.col.liveLabel(s.label!)!);
     tag.classList.add("pile-band");
     pile.appendChild(tag);

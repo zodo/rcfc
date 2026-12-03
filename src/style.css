@@ -834,12 +834,14 @@ header.top.sub .back svg {
 .pile-name .sticker {
   font-size: 18px;
 }
-/* a sticker's pile is a bundle (home.ts): its sticker wrapped round it as a band, the name on it */
+/* a sticker's pile is a bundle (home.ts): its sticker wrapped round it as a band at the centre, where its
+   cards pivot, the name on it; the top card's word above it, a picture above and the word below */
 .pile-band.sticker {
   position: absolute;
   left: -9px;
   right: -9px;
-  top: 7%;
+  top: 50%;
+  translate: 0 -50%;
   z-index: 1;
   justify-content: center;
   padding: 4px 10px 6px;
@@ -3367,4 +3369,20 @@ html.sum-zoom body {
   .ol-knob {
     transition: none;
   }
+}
+
+.bundle .pile-top {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 40px minmax(0, 1fr);
+  place-items: center;
+  gap: 0;
+}
+.bundle .pile-top > :first-child {
+  grid-row: 1;
+}
+.bundle .pile-top.known > .pile-word {
+  grid-row: 3;
+}
+.bundle .pile-top .pic {
+  max-height: 100%;
 }
