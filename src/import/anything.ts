@@ -384,10 +384,9 @@ export function readImport(text: string): ReadResult {
       // A row that repeats the header (blocks glued together) is not a word.
       if (mapHeader(v)) continue;
       // More cells than the header: a separator inside a cell moved the columns, so
-      // the language column may hold a sentence ("El …" read as Greek). Refused, never
-      // guessed at; a table without language columns keeps the row (extra cells dropped).
-      const named = t.header.cols.has("lang") || t.header.cols.has("to");
-      if (named && v.length > t.width && v.slice(t.width).some((x) => x.trim())) {
+      // any column may hold another's text (a sentence in `lang`: "El …" read as
+      // Greek). Refused, never guessed at. Fewer cells are fine: a chat drops empty ones at the end.
+      if (v.length > t.width && v.slice(t.width).some((x) => x.trim())) {
         errors.push({ line: r.line, message: "more cells than the header (a comma inside a cell without quotes?)" });
         continue;
       }

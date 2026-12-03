@@ -137,9 +137,10 @@ describe("readImport: more than the prompt asks for", () => {
     expect(fileLang("export.csv")).toBeUndefined();
     const read = readImport(fixture("duocards_es_export.csv"));
     const plan = planImport(read, [{ id: 1, fields: { front: "hola", back: "hello" }, lang_pair: ES_EN }], { from: fileLang("duocards_es_export.csv")!, to: "en" });
-    expect(plan.ready.map((r) => r.word)).toEqual(["too", "enrollarse", "ya", 'decir "hola"', "el columpio", "ponerse las pilas", "la torre", "sin fecha"]);
+    expect(plan.ready.map((r) => r.word)).toEqual(["enrollarse", "ya", 'decir "hola"', "el columpio", "ponerse las pilas", "la torre", "sin fecha"]);
     expect(plan.skipped.map((x) => [x.word, x.reason])).toEqual([["Ya", "repeated"], ["hola", "exists"]]);
-    expect(plan.errors).toEqual([{ line: 10, message: "no word" }]);
+    // A row wider than the header is refused, whatever its columns.
+    expect(plan.errors.map((e) => e.line).sort((a, b) => a - b)).toEqual([10, 11]);
     const byWord = Object.fromEntries(plan.ready.map((r) => [r.word, r]));
     expect(byWord["el columpio"].example).toBe("Los niños\njuegan en el columpio.");
     expect(byWord["ponerse las pilas"]).toMatchObject({ translation: "get energized, get to work", example: "¡Ponte las pilas!", created: Date.parse("2026-06-03T21:00:00.000Z"), pair: ES_EN });
@@ -160,6 +161,8 @@ describe("readImport: more than the prompt asks for", () => {
     const r = readImport("word,translation,example,lang,to\nel ambiente,environment, atmosphere,El ambiente es alegre.,es,en\nel perro,dog,El perro ladra.,es,en");
     expect(r.rows.map((x) => x.word)).toEqual(["el perro"]);
     expect(r.errors.map((e) => e.line)).toEqual([2]);
+    expect(readImport("word,translation\nperro,dog, puppy\ngato,cat\nla,").rows.map((x) => x.word)).toEqual(["gato"]); // wider: refused; narrower: no translation
+    expect(readImport("word,translation,example,note\nperro,dog").rows.map((x) => x.word)).toEqual(["perro"]); // empty cells dropped at the end
     expect(langCode("El ambiente es alegre.")).toBeUndefined();
     expect([langCode("el"), langCode("es-MX"), langCode("pt_BR"), langCode("es (Spain)"), langCode("Spanish")]).toEqual(["el", "es", "pt", "es", "es"]);
   });
