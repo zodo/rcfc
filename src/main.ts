@@ -33,6 +33,17 @@ const screens: Screens = { home, study, words, add, edit, addLanguage, settings 
 // touch-action too, but not a cancelled gesture event.
 for (const g of ["gesturestart", "gesturechange"]) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
 
+// Back from the background, Chrome on Android drew the study card see-through until it was
+// touched: its layers (3D faces, will-change) lost while away and not drawn again. Every layer
+// is dropped for two frames and made again, which draws them.
+function relayer(): void {
+  const html = document.documentElement;
+  html.classList.add("relayer");
+  requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove("relayer")));
+}
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && relayer());
+window.addEventListener("pageshow", (e) => e.persisted && relayer());
+
 async function boot() {
   const { root } = app;
   try {

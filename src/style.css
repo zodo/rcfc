@@ -107,6 +107,10 @@
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
+/* back from the background (main.ts relayer): every layer made again, so it is drawn again */
+.relayer * {
+  will-change: auto !important;
+}
 html {
   /* no pinch or double-tap zoom: an app, not a page (iOS ignores user-scalable=no) */
   touch-action: pan-x pan-y;
@@ -1855,8 +1859,9 @@ header.top.sub .back svg {
   right: 18px;
   top: calc(100% + env(safe-area-inset-bottom) + 8px);
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1fr;
-  gap: 10px;
+  /* Notes wide in the middle, Edit and Share narrow in the corners: a quick pull lands in Notes */
+  grid-template-columns: 0.8fr 2.2fr 0.8fr;
+  gap: 8px;
   pointer-events: none;
   transition: transform 0.22s cubic-bezier(0.3, 1.2, 0.5, 1);
 }
@@ -1882,6 +1887,13 @@ header.top.sub .back svg {
   line-height: 1.15;
   text-align: center;
   --cut: var(--cut-2);
+}
+.pocket.edit,
+.pocket.share {
+  padding: 0 3px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .pocket.edit {
   --cut: var(--cut-3);

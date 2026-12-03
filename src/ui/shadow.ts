@@ -53,7 +53,13 @@ export function cardShadow(w: number, h: number, kind: keyof typeof KINDS): HTML
   const c = document.createElement("canvas");
   c.width = src.width;
   c.height = src.height;
-  c.getContext("2d")!.drawImage(src, 0, 0);
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(src, 0, 0);
+  // Android may clear a canvas while the app is away: drawn again when it comes back.
+  c.addEventListener("contextrestored", () => {
+    drawn.delete(`${kind} ${w}x${h} ${rgb}`);
+    ctx.drawImage(draw(w, h, kind, rgb, m), 0, 0);
+  });
   // Stretched with the card, not sized once: the pile settles after the card is laid (its buttons come in,
   // Safari's bars show and hide), and a shadow drawn for the old size stuck out on one side. Blurred, the few
   // px of stretch don't show.
