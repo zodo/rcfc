@@ -3170,10 +3170,8 @@ html.sum-zoom body {
 .marks canvas + canvas {
   margin-left: -0.28em;
 }
-.ya-title {
+.ya-marks {
   display: flex;
-  align-items: center;
-  gap: 10px;
 }
 .ya {
   display: flex;

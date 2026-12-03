@@ -15,7 +15,7 @@ import { append, clear, h, ICON_PEN, langName, slip, toast } from "../ui/h";
 import { editSticker, languageForm, languages, openChip, rememberLanguage, setOpenChip, takeEditNext } from "./languages";
 import { newStickerSheet, paint, pencilSheet, stickersSheet, wordsTarget } from "./stickers";
 import { joinNext } from "./sync";
-import { applyProposal, fallbackPickers, openIfAsked, openYourAi, previewRows, proposal, proposalCount, proposalNotes, throwAway, yourAiSlip, type Proposal } from "./yourai";
+import { applyProposal, fallbackPickers, openIfAsked, previewRows, proposal, proposalCount, proposalNotes, throwAway, yourAiSlip, type Proposal } from "./yourai";
 import { t, tn, tx } from "../i18n/i18n";
 import { backupDue, downloadBackup } from "../backup";
 
@@ -260,7 +260,7 @@ export function words(): void {
         { class: "card-box center" },
         h("p", {}, t("No words yet.")),
         h("button", { class: "primary", onclick: () => go.add() }, t("Add a word")),
-        h("button", { class: "secondary", onclick: () => openYourAi() }, t("Use your AI")),
+        h("button", { class: "secondary", onclick: () => go.yourAi() }, t("Use your AI")),
         // A reinstall (or a new phone) starts empty: the words are on the account the other device uses.
         h("p", { class: "muted small" }, ...tx("Words on another device? {link}", { link: h("button", { class: "link", type: "button", onclick: () => (joinNext(), go.settings()) }, t("Get them here")) })),
       );

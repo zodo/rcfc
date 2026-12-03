@@ -4,7 +4,7 @@
 // file with the prompt inside), a box for the reply, and the Claude connector.
 // A reply becomes a proposal that Words shows as pencil corrections on the
 // list (`proposal`, `previewRows`) until Apply or Throw away.
-import { app, go, requestPersistence, sheet } from "../app";
+import { app, back, go, requestPersistence, subPage } from "../app";
 import type { NoteDeleted } from "../domain/events";
 import type { EntityId } from "../domain/ids";
 import { labelPile } from "../domain/labels";
@@ -67,34 +67,27 @@ async function copyText(text: string): Promise<boolean> {
 
 /** The slip on the Words title line: the chats' marks and "Your AI". */
 export function yourAiSlip(): HTMLElement {
-  return h("button", { class: "secondary your-ai", type: "button", "aria-label": t("Your AI: ChatGPT, Claude, Gemini"), onclick: () => openYourAi() }, marks(20), h("span", {}, t("Your AI")));
+  return h("button", { class: "secondary your-ai", type: "button", "aria-label": t("Your AI: ChatGPT, Claude, Gemini"), onclick: () => go.yourAi() }, marks(20), h("span", {}, t("Your AI")));
 }
 
-// ---------------------------------------------------------------- the sheet
+// ---------------------------------------------------------------- the screen
 
-let openNext = false;
 let openedEmpty = false;
 
-/**
- * Other places point here (the card editor's hint): they leave the way they
- * always do (a card not added yet is asked about first), then Words opens
- * with the sheet up.
- */
-export function yourAiOnWords(): void {
-  openNext = true;
-  go.words();
-}
-
-/** Called by Words once drawn: the sheet comes up if asked for, or once a launch while there are no words. */
+/** Called by Words once drawn: Your AI comes up by itself once a launch while there are no words. */
 export function openIfAsked(empty: boolean): void {
-  const asked = openNext || (empty && !openedEmpty);
-  openNext = false;
-  if (empty) openedEmpty = true;
-  if (asked) openYourAi();
+  if (!empty || openedEmpty) return;
+  openedEmpty = true;
+  queueMicrotask(() => app.current === "words" && go.yourAi());
 }
 
-/** Opens the sheet over whatever screen is showing (Words, the card editor). */
-export function openYourAi(): void {
+/**
+ * Your AI, a screen on top of Words with a back button (a sheet was hard to
+ * close on an iPhone with the keyboard up). Reached from Words' slip, from an
+ * empty Words, and from the card editor's hint (which leaves the editor its
+ * own way first, so a typed card is asked about).
+ */
+export function yourAi(): void {
   const { store } = app;
   const count = store.col.liveNotes().length;
   // Statuses for the words file come from fresh predictions, made now so the share stays in the tap.
@@ -160,10 +153,7 @@ export function openYourAi(): void {
   const take = (text: string, named?: string) => {
     const why = propose(text, named);
     said.textContent = why ?? "";
-    if (!why) {
-      close();
-      go.words();
-    }
+    if (!why) go.words();
   };
   paste.addEventListener("input", () => {
     clearTimeout(timer);
@@ -184,10 +174,12 @@ export function openYourAi(): void {
   });
 
   const section = (title: string, ...body: (Node | null)[]) => h("section", { class: "ya-part" }, h("h3", {}, title), ...body);
-  const close = sheet(
+  subPage(
+    "words",
     t("Your AI"),
-    h("span", { class: "ya-title" }, marks(32), t("Your AI")),
+    back,
     h("div", { class: "ya" },
+      h("div", { class: "ya-marks", "aria-hidden": "true" }, marks(32)),
       section(t("Add words"), h("p", { class: "muted small" }, t("From another app, a list or a topic.")), h("div", { class: "ya-act" }, copy, copied)),
       section(t("Change your words"), h("p", { class: "muted small" }, t("Translate, fix, sort into stickers, check.")), h("div", { class: "ya-act" }, share, shareNote), save && h("div", { class: "ya-pick" }, save)),
       section(t("Its reply"), paste, h("div", { class: "ya-pick" }, pick), said, input),
@@ -201,8 +193,6 @@ export function openYourAi(): void {
         : section("Claude", h("p", { class: "muted small" }, t("Claude works on the copy of your words on the server. It needs Sync & backup in Settings → Online."))),
     ),
   );
-  // The sheet focuses its first button; on a phone that's just a ring round Copy prompt.
-  copy.blur();
 }
 
 // ---------------------------------------------------------------- the proposal

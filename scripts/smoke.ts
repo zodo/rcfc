@@ -267,9 +267,9 @@ async function run(s: Browser, url: string) {
   await s.until("launch screen gone", `!document.getElementById("launch") && getComputedStyle(document.querySelector(".welcome-card")).opacity === "1"`);
   log("Words with no words brings Your AI up by itself, once");
   await s.click("nav .nav-item", "Words");
-  await s.until("the sheet up", `document.querySelector(".pile-sheet .ya") && document.querySelector(".card-box")?.textContent.includes("No words yet.")`);
+  await s.until("Your AI up", `document.querySelector("header.sub") && document.querySelector(".ya")`);
   await s.js(`history.back();`);
-  await s.until("closed", `!document.querySelector(".pile-sheet") && document.querySelector(".card-box")`);
+  await s.until("back on Words", `!document.querySelector(".ya") && document.querySelector(".card-box")?.textContent.includes("No words yet.")`);
   log("empty Words: words on another device leads to Settings, its code field open");
   await shot(s, "words-empty");
   await s.click(".card-box button.link", "Get them here");
@@ -784,7 +784,7 @@ async function run(s: Browser, url: string) {
   log("emptying what was typed takes back what was filled in");
   await s.js(`const b = document.querySelector("input[name=back]"); b.value = ""; b.dispatchEvent(new Event("input"));`);
   await s.until("a blank card again", `document.querySelector("input[name=front]").value === "" && document.querySelector("input[name=example]").value === ""`);
-  log("the editor's hint brings Your AI up on Words; a card typed first is asked about, and Keep editing keeps it");
+  log("the editor's hint opens Your AI; a card typed first is asked about, and Keep editing keeps it");
   await s.js(`const f = document.querySelector("input[name=front]"); f.value = "la mesa"; f.dispatchEvent(new Event("input"));`);
   await s.click(".ed-ai button.link", "use your AI");
   await s.until("asked about the card", `document.querySelector(".pile-sheet h2")?.textContent.startsWith("la mesa")`);
@@ -793,22 +793,23 @@ async function run(s: Browser, url: string) {
   await s.js(`const f = document.querySelector("input[name=front]"); f.value = ""; f.dispatchEvent(new Event("input"));`);
   await s.until("a blank card again", `document.querySelector("input[name=back]").value === "" && document.querySelector("input[name=example]").value === ""`);
   await s.click(".ed-ai button.link", "use your AI");
-  await s.until("Words with the sheet up", `!document.querySelector("header.sub") && document.querySelector(".list button.word") && document.querySelector(".pile-sheet .ya")`);
+  await s.until("Your AI up", `document.querySelector("header.sub") && document.querySelector(".ya")`);
   await s.js(`history.back();`);
-  await s.until("back closes the sheet, Words stays", `!document.querySelector(".pile-sheet") && document.querySelector(".list button.word") && !document.querySelector("header.sub")`);
+  await s.until("back goes to Words", `!document.querySelector(".ya") && document.querySelector(".list button.word") && !document.querySelector("header.sub")`);
 
   log("Your AI: Copy prompt copies; a chat's reply lies on the list in pencil; Apply adds its words with their sticker and progress");
   const paste = async (text: string) => {
     await s.click("button.your-ai");
-    await s.until("the Your AI sheet", `document.querySelector(".pile-sheet .ya")`);
+    await s.until("the Your AI screen", `document.querySelector(".ya")`);
     await s.js(`const t = document.querySelector(".ya textarea.import-paste"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input"));`);
   };
   await s.click("button.your-ai");
-  await s.until("the Your AI sheet", `document.querySelector(".pile-sheet .ya")`);
+  await s.until("the Your AI screen", `document.querySelector(".ya")`);
   await s.click(".ya button.primary", "Copy prompt");
   // Headless Chromium may refuse the clipboard: then the prompt is shown to copy by hand.
   await s.until("copied", `document.querySelector(".ya button.primary")?.textContent === "Copied" || document.querySelector(".ya textarea.import-prompt")?.value.includes("id,word,translation")`);
-  await s.js(`document.querySelector(".sheet-backdrop").click();`);
+  await s.js(`history.back();`);
+  await s.until("back on Words", `!document.querySelector(".ya") && document.querySelector("button.your-ai")`);
   const reply = [
     "Here are your cards:",
     "",
@@ -858,7 +859,7 @@ async function run(s: Browser, url: string) {
   await s.until("put back", `document.getElementById("toast")?.textContent === "Put back" && window.rcfc.store.col.notes.get(${gatto}).fields.back === "cat" && window.rcfc.store.col.notes.get(${gatto}).lang_pair.to === "en"`);
   log("a raw Duocards export picked as a file: its language from the file name");
   await s.click("button.your-ai");
-  await s.until("the Your AI sheet", `document.querySelector(".pile-sheet .ya")`);
+  await s.until("the Your AI screen", `document.querySelector(".ya")`);
   const { root } = await s.send<{ root: { nodeId: number } }>("DOM.getDocument", {});
   const { nodeId } = await s.send<{ nodeId: number }>("DOM.querySelector", { nodeId: root.nodeId, selector: ".ya input[type=file]" });
   await s.send("DOM.setFileInputFiles", { nodeId, files: [new URL("../test/fixtures/import/duocards_es_export.csv", import.meta.url).pathname] });

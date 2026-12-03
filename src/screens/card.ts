@@ -23,7 +23,6 @@ import { cutout, cutoutReady } from "../ui/picture";
 import { SketchNote } from "../ui/sketch";
 import { languageOfText } from "../domain/script";
 import { deckFor, languagePicker, languages, notStudied, pickLanguage, lastLanguage, openLabel, rememberLanguage, rememberTranslation, translationFor } from "./languages";
-import { yourAiOnWords } from "./yourai";
 import { stickersSheet, stickerTag, type StickerTarget } from "./stickers";
 import { langIn, t, tx } from "../i18n/i18n";
 import { helpersOn } from "../online";
@@ -891,7 +890,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const foldHint = h("p", { class: "ed-fold-hint", hidden: true }, t("the other side, tap to turn it up"));
   cream.append(foldHint);
   subPage("words", editing ? t("Edit card") : t("Add a card"), () => leave(), root, hint, editing ? null : addedList,
-    editing ? null : h("p", { class: "small center ed-ai" }, ...tx("Many words at once, or changes to all of them: {link}", { link: h("button", { class: "link", type: "button", onclick: () => leave(yourAiOnWords) }, t("use your AI")) })),
+    editing ? null : h("p", { class: "small center ed-ai" }, ...tx("Many words at once, or changes to all of them: {link}", { link: h("button", { class: "link", type: "button", onclick: () => leave(() => go.yourAi()) }, t("use your AI")) })),
   );
 
   // The bar stays at the top: Add on a new card, the bin on a saved one.

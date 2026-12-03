@@ -748,15 +748,21 @@ class Table {
       this.controls.classList.remove("pocketing");
       poseTo(body.css(), { duration: 180, easing: "cubic-bezier(.2,.8,.3,1)" }, unpose);
     };
-    /** Following the finger: (dx, dy) from where it was picked up. */
-    const pocketFollow = (dx: number, dy: number) => {
+    /**
+     * Following the finger: (dx, dy) from where it was picked up at `x0`. A side pocket
+     * takes POCKET_SIDE of the card's width that way, or less when the screen's edge is
+     * nearer: half the room the finger has (held on the card's right half, Share was out of reach).
+     */
+    const pocketFollow = (dx: number, dy: number, x0: number) => {
+      const room = (toward: number) => Math.min(body.w * POCKET_SIDE, Math.max(24, toward * 0.5));
+      const toEdit = room(x0), toShare = room(innerWidth - x0);
       if (!pocketing) {
         if (dy > 0 && dy > Math.abs(dx)) {
           if (dy > body.h * POCKET_IN) enterPockets();
           else rise(dy / (body.h * POCKET_IN));
         } else rise(null);
       } else if (dy < body.h * POCKET_OUT) leavePockets();
-      if (pocketing) pickPocket(dx < -body.w * POCKET_SIDE ? "edit" : dx > body.w * POCKET_SIDE ? "share" : "notes");
+      if (pocketing) pickPocket(dx < -toEdit ? "edit" : dx > toShare ? "share" : "notes");
     };
     /** Back home at full size (behind a page, or coming back out of a pocket). */
     const comeBack = (animate: boolean) => {
@@ -972,7 +978,7 @@ class Table {
         if (!down) return;
         const d0 = down;
         down.queued = false;
-        pocketFollow(e.clientX - d0.x, e.clientY - d0.y);
+        pocketFollow(e.clientX - d0.x, e.clientY - d0.y, d0.x);
         if (!body.moving && !pocketing) body.render(); // else the pick-up spring draws it, or the card is in a pocket
         ink(body.x - body.home.x, body.y - body.home.y);
         // A detent: a light tick the moment letting go would answer, and again when it no longer would.

@@ -10,6 +10,7 @@ import { home } from "./screens/home";
 import { settings } from "./screens/settings";
 import { study } from "./screens/study";
 import { addLanguage, edit, words } from "./screens/words";
+import { yourAi } from "./screens/yourai";
 import { askLinked, takeLink } from "./screens/sync";
 import { Filler } from "./fill";
 import { Pictures } from "./pictures";
@@ -27,7 +28,7 @@ import { loadUiLang } from "./i18n/load";
 import { loadOnline, setOnline } from "./online";
 import { newSyncCode } from "./domain/sync";
 
-const screens: Screens = { home, study, words, add, edit, addLanguage, settings };
+const screens: Screens = { home, study, words, add, edit, addLanguage, yourAi, settings };
 
 // No pinch zoom on iPhone: WebKit ignores user-scalable=no and lets a pinch through
 // touch-action too, but not a cancelled gesture event.

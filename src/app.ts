@@ -26,6 +26,8 @@ export interface Screens {
   add(): void;
   edit(noteId: EntityId): void;
   addLanguage(): void;
+  /** Your AI: words added and changed through the user's own chat (yourai.ts), on top of Words. */
+  yourAi(): void;
   settings(): void;
 }
 
