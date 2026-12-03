@@ -9,6 +9,7 @@
 // the events arrive on its next sync like another device's. Changing the
 // translation's language (note_lang_changed) needs an app from Nov 2026 on;
 // an older one keeps the event and ignores it until it updates.
+import { isCloze } from "./cloze";
 import type { Collection, EventFactory, Note } from "./collection";
 import { draftOf, MEMO_KNOWN, MEMO_TARGET, saveEvents } from "./cards";
 import type { AppEvent, LabelCreated, LabelDeleted, LabelRenamed, LangPair, NoteDeleted, NoteRestored, NotesLabeled, NotesPrioritized, Review } from "./events";
@@ -273,6 +274,7 @@ export class Wordbook {
       d.lang_pair = { from: n.lang_pair.from, to };
     }
     if (c.word !== undefined && !c.word.trim()) throw new WordbookError("a word can't be emptied");
+    if (c.word !== undefined && isCloze(c.word) !== isCloze(n.fields.front)) throw new WordbookError(isCloze(c.word) ? "a word can't become a sentence card: add the sentence as a new one" : "a sentence card keeps at least one [blank]");
     if (c.translation !== undefined && !c.translation.trim()) throw new WordbookError("a translation can't be emptied");
     this.emit(...saveEvents(this.f, n, d.labels, d));
     return this.view(n);

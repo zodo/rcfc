@@ -3,7 +3,8 @@
 // only this device knows: the cards on screen. UI-free (src/screens/study.ts
 // renders it), so tests drive it with a stub engine.
 import type { Card } from "./domain/collection";
-import type { CardTemplate, PileDealt, ReviewPayload } from "./domain/events";
+import type { PileDealt, ReviewPayload } from "./domain/events";
+import { liesAs, type Lie } from "./domain/cloze";
 import type { EntityId } from "./domain/ids";
 import { pileLabel } from "./domain/labels";
 import { languagePile, MORE, pileSize, PileView, type Draw } from "./domain/piles";
@@ -25,7 +26,7 @@ interface OnScreen {
   top: Draw | null;
   under: Draw | null;
   /** Spots 2, 3, … under the top card. */
-  faces: CardTemplate[];
+  faces: Lie[];
   /** A finished pile gathered to go through once more ("Go through these N again"): the cards left, top first, and the day it was gathered. */
   again: { day: number; cards: EntityId[] } | null;
   /** The top card, left turned over for the card editor, and the time spent looking at it before. */
@@ -211,9 +212,12 @@ export class StudySession {
    * whose edges show (the peeked card first). A spot seen for the first time
    * gets the colour of the card expected there; then it keeps it.
    */
-  faces(count: number): CardTemplate[] {
+  faces(count: number): Lie[] {
     const { col } = this.store;
-    const face = (id: EntityId | null | undefined) => (id == null ? undefined : col.cards.get(id)?.template);
+    const face = (id: EntityId | null | undefined): Lie | undefined => {
+      const t = id == null ? undefined : col.cards.get(id)?.template;
+      return t && liesAs(t);
+    };
     const replay = this.replay();
     if (replay) return replay.slice(1, count + 1).map((id) => face(id) ?? "forward");
     const under = this.peek();

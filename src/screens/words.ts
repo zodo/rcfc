@@ -11,7 +11,7 @@ import type { Note } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
 import { labelPile, pileLabel } from "../domain/labels";
 import { refreshStatuses, statusOf, statusWord } from "../statuses";
-import { append, clear, h, ICON_PEN, langName, slip, toast } from "../ui/h";
+import { append, clear, frontText, h, ICON_PEN, langName, slip, toast } from "../ui/h";
 import { editSticker, languageForm, languages, openChip, rememberLanguage, setOpenChip, takeEditNext } from "./languages";
 import { newStickerSheet, paint, pencilSheet, stickersSheet, wordsTarget } from "./stickers";
 import { joinNext } from "./sync";
@@ -206,7 +206,7 @@ export function words(): void {
       },
       h("span", { class: "check", "aria-hidden": "true" }),
       h("span", { class: "mark", "aria-hidden": "true" }),
-      h("span", { class: "w-front" }, n.fields.front),
+      h("span", { class: "w-front" }, ...frontText(n.fields.front, true)),
       h("span", { class: "w-back muted" }, n.fields.back),
       st,
     );

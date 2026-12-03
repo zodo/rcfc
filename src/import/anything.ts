@@ -12,6 +12,7 @@ import type { AppEvent, LangPair, NoteCreated, NoteEdited, NoteFields } from "..
 import type { Collection, EventFactory } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
 import { baseLang, isLang, LANGS, MORE } from "../domain/langs";
+import { fromAnki, isCloze } from "../domain/cloze";
 
 export type WordStatus = "new" | "learning" | "known";
 
@@ -392,7 +393,7 @@ export function readImport(text: string): ReadResult {
       }
       const id = at(v, "id").replace(/^#/, "");
       if (/^\d{1,16}$/.test(id) && Number(id) > 0) {
-        const c: ChangeRow = { line: r.line, id: Number(id), word: at(v, "word"), translation: at(v, "translation"), example: at(v, "example"), note: at(v, "note"), translationNote: at(v, "translationNote"), stickers: at(v, "stickers"), status: at(v, "status") };
+        const c: ChangeRow = { line: r.line, id: Number(id), word: fromAnki(at(v, "word")), translation: at(v, "translation"), example: at(v, "example"), note: at(v, "note"), translationNote: at(v, "translationNote"), stickers: at(v, "stickers"), status: at(v, "status") };
         for (const k of ["lang", "to"] as const) {
           const raw = at(v, k);
           if (!raw) continue;
@@ -403,7 +404,7 @@ export function readImport(text: string): ReadResult {
         if (errors.at(-1)?.line !== r.line) changes.push(c);
         continue;
       }
-      const word = at(v, "word");
+      const word = fromAnki(at(v, "word"));
       const translation = at(v, "translation");
       if (!word || !translation) {
         errors.push({ line: r.line, message: !word ? "no word" : "no translation" });
@@ -565,7 +566,7 @@ export function importEvents(f: EventFactory, rows: ReadyRow[], decks: Map<strin
     const deck = decks.get(r.pair.from);
     if (deck === undefined) throw new Error(`no deck for ${r.pair.from}`);
     const fields: NoteFields = { front: r.word, back: r.translation };
-    if (r.example) fields.example = r.example;
+    if (r.example && !isCloze(r.word)) fields.example = r.example; // a sentence card is its own example
     if (r.note) fields.memo_target = r.note;
     if (r.translationNote) fields.memo_known = r.translationNote;
     if (r.picture) fields.picture_details = r.picture;
@@ -709,6 +710,7 @@ actually are, e.g. what an export contains.${usual}${stickers}
 ${reply}
 ${IMPORT_HEADER}${changes}
 - word: dictionary form, with the article for nouns where the language has one
+- grammar practice (pronouns, verb forms, small words): a card can be a whole sentence instead of a word. Put the part to practise in [square brackets] in the word cell ("Le pedí el libro y ella [me lo] dio."), the whole sentence translated in translation, example empty. Several brackets in one sentence are blanked together. The translation must leave only one answer for the brackets. Make such cards when I ask for grammar practice or sentences to fill in, many different sentences per point
 - translation: short
 - example: one short natural sentence that holds the word, in the word's language. The app also shows it with the word blanked out, to recall the word from its translation, so make it a sentence where only this word fits (most of all for small grammar words)
 - lang, to: ISO 639-1 codes of this row's word and translation
@@ -807,6 +809,8 @@ export function planChanges(rows: ChangeRow[], col: Collection, statusOf: (noteI
     }
     if (r.lang && r.lang !== n.lang_pair.from) { refuse("its language can't change: add it again instead"); continue; }
     if ((r.word && isClear(r.word)) || (r.translation && isClear(r.translation))) { refuse("a word and its translation can't be emptied"); continue; }
+    // Its cards were made for its kind (two faces, or one sentence card): a word and a sentence with [blanks] don't turn into each other.
+    if (r.word && !isClear(r.word) && isCloze(r.word) !== isCloze(n.fields.front)) { refuse("a card can't turn into a sentence card or back: add it again instead"); continue; }
     const to = r.to ?? n.lang_pair.to;
     if (to === n.lang_pair.from) { refuse("the translation can't be in the word's language"); continue; }
     const c: WordChange = { line: r.line, noteId: n.id, fields: [], stickOn: [], peelOff: [] };

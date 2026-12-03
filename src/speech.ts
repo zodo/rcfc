@@ -4,6 +4,7 @@
 // too. Without a stored copy it is fetched on the spot (briefly), and without
 // one at all the browser's own voice says it (src/ui/speech.ts).
 import { apiFetch } from "./api";
+import { unbracket } from "./domain/cloze";
 import type { EntityId } from "./domain/ids";
 import { spokenText, voiceFor } from "./domain/tts";
 import type { Store } from "./store";
@@ -94,7 +95,7 @@ export class Speech {
     for (const id of cardIds) {
       const note = col.notes.get(col.cards.get(id)?.note_id ?? 0);
       if (!note) continue;
-      for (const t of [note.fields.front, note.fields.example]) if (t?.trim()) this.want(t, note.lang_pair.from);
+      for (const t of [unbracket(note.fields.front), note.fields.example]) if (t?.trim()) this.want(t, note.lang_pair.from);
     }
     return this.run();
   }

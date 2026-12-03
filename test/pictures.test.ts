@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Collection, EventFactory } from "../src/domain/collection";
 import type { AssetAttached, NoteCreatedPayload } from "../src/domain/events";
-import { budgetDay, digitsPrompt, imagePrompt, meanings, parsePlan, parseScene, planProblem, parseSense, SCENE_MODEL, sceneMessages, sceneSoFar, sceneSystem, secondsToReset, senseFor, senseMessages, takeLines, withoutQuotes, womanOrMan, type PictureLine } from "../src/domain/pictures";
+import { budgetDay, digitsPrompt, imagePrompt, meanings, parsePlan, parseScene, planProblem, parseSense, SCENE_MODEL, sceneMessages, sceneSoFar, sceneSystem, secondsToReset, senseFor, senseMessages, takeLines, withoutQuotes, type PictureLine } from "../src/domain/pictures";
 import { Pictures } from "../src/pictures";
 import { handlePictures, type AiRunner, type BlobStore, type PictureEnv } from "../worker/pictures";
 import { sqliteD1 } from "./support/d1";
@@ -99,7 +99,7 @@ describe("picture prompts", () => {
 
   it("writes the scene from word and meaning only: never the example", () => {
     const [, user] = sceneMessages({ word: "la torre", translation: "the tower", example: "En el castillo hay una torre donde vivía la princesa.", details: "at night" }, "the tower");
-    expect(user.content).toStartWith("Word: la torre\nMeaning: the tower\nDetails: at night\n(Only if you choose a scene with a person in it: make them a ");
+    expect(user.content).toBe("Word: la torre\nMeaning: the tower\nDetails: at night");
   });
 
   it("survives junk scene replies", () => {
@@ -143,14 +143,6 @@ describe("picture prompts", () => {
     expect(sceneMessages({ word: "pero", translation: "but", details: "a fork in a road" }, "but")[0].content).not.toContain('"none"');
     expect(digitsPrompt("13")).toContain("the numerals 1 3 (reading 13)");
     expect(digitsPrompt("7")).toContain("one single large numeral 7, only one");
-  });
-
-  it("picks a woman or a man per word, the same every time, about half each", () => {
-    const jobs = ["doctor", "engineer", "teacher", "cook", "pilot", "boss", "lawyer", "farmer", "dentist", "baker", "judge", "driver"];
-    const w = jobs.map((j) => womanOrMan(`el ${j}`, j));
-    expect(w).toEqual(jobs.map((j) => womanOrMan(`el ${j}`, j)));
-    expect(w.filter((x) => x === "woman").length).toBeGreaterThan(2);
-    expect(w.filter((x) => x === "man").length).toBeGreaterThan(2);
   });
 
   it("finds the rules the scene model breaks, so it is asked again", () => {
@@ -352,7 +344,7 @@ describe("pictures API", () => {
     expect(body.sense).toBe("bench");
     const texts = s.ai.calls.filter((c) => c.model === SCENE_MODEL).map((c) => (c.input as { messages: { content: string }[] }).messages[1].content);
     expect(texts[0]).toBe("Word: el banco\nExample: Me senté en el banco.\nMeanings:\n1. bank\n2. bench");
-    expect(texts[1]).toStartWith("Word: el banco\nMeaning: bench\n");
+    expect(texts[1]).toBe("Word: el banco\nMeaning: bench");
   });
 
   it("retries with a new seed when the safety filter flags a harmless picture", async () => {

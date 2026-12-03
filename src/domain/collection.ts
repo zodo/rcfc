@@ -3,6 +3,7 @@
 import type { AppEvent, AssetAttachedPayload, CardTemplate, EventEnvelope, LangPair, NoteFields, NoteSource, PresetUpdatedPayload, Review } from "./events";
 import { newEntityId, uuidv7, type EntityId } from "./ids";
 import { nameKey } from "./labels";
+import { templatesFor } from "./cloze";
 
 /**
  * A pile key as the app now names it. Language piles were once one per pair
@@ -435,8 +436,8 @@ export class EventFactory {
     return this.make("deck_created", { deck_id, name, preset_id, lang_pair });
   }
 
-  /** A note and its cards, in one batch. */
-  note(deck_id: EntityId, fields: NoteFields, lang_pair: LangPair, templates: CardTemplate[] = ["forward", "reverse"]): AppEvent[] {
+  /** A note and its cards, in one batch: forward + reverse, or one cloze card for a sentence with [blanks]. */
+  note(deck_id: EntityId, fields: NoteFields, lang_pair: LangPair, templates: CardTemplate[] = templatesFor(fields.front)): AppEvent[] {
     const note_id = newEntityId();
     return [
       this.make("note_created", { note_id, deck_id, fields, lang_pair }),

@@ -15,7 +15,7 @@
 // Everything here is derived from the log, so it syncs. Pure: a function of
 // the folded collection, predictions and a clock.
 import type { Card, Collection } from "./collection";
-import type { CardTemplate } from "./events";
+import { liesAs, type Lie } from "./cloze";
 import type { EntityId } from "./ids";
 import { newQueue, type DayClock } from "./newcards";
 import { studyDay } from "./rows";
@@ -249,14 +249,14 @@ export class PileView {
   }
 
   /** Wide: the next card under the visible ones; words on top of other piles only when nothing else is left. */
-  private wideNext(visible: readonly EntityId[], face?: CardTemplate): Draw | null {
+  private wideNext(visible: readonly EntityId[], face?: Lie): Draw | null {
     const notes = new Set(visible.map((id) => this.i.col.cards.get(id)?.note_id));
     const cards = this.wideOrder().filter((c) => !notes.has(c.note_id));
     const avoid = this.i.avoid;
     const c =
-      (face && cards.find((c) => c.template === face && !avoid?.has(c.note_id))) ??
+      (face && cards.find((c) => liesAs(c.template) === face && !avoid?.has(c.note_id))) ??
       cards.find((c) => !avoid?.has(c.note_id)) ??
-      (face && cards.find((c) => c.template === face)) ??
+      (face && cards.find((c) => liesAs(c.template) === face)) ??
       cards[0];
     return c ? this.draw(c.id, c.reviews > 0 ? "due" : "new") : null;
   }
@@ -286,9 +286,9 @@ export class PileView {
    * With `face`, the card must lie that side up (its spot already showed that
    * colour), unless no card of that colour is left.
    */
-  next(visible: readonly EntityId[] = [], face?: CardTemplate): Draw | null {
+  next(visible: readonly EntityId[] = [], face?: Lie): Draw | null {
     if (this.i.wide) return this.wideNext(visible, face);
-    if (face) return this.pick(visible, (c) => c.template === face) ?? this.pick(visible, () => true);
+    if (face) return this.pick(visible, (c) => liesAs(c.template) === face) ?? this.pick(visible, () => true);
     return this.pick(visible, () => true);
   }
 

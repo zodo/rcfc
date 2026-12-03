@@ -21,6 +21,7 @@
 import { app, errorText, fullScreen, go, hold, setKeys } from "../app";
 import type { Card, Note } from "../domain/collection";
 import type { ReviewPayload } from "../domain/events";
+import { clozeParts, gappedCloze, unbracket } from "../domain/cloze";
 import { gapped } from "../domain/gap";
 import type { EntityId } from "../domain/ids";
 import { pileLabel } from "../domain/labels";
@@ -96,7 +97,7 @@ function shareText(note: Note): string {
   return [
     t("Let's talk about this word from my flashcards ({lang}):", { lang: langName(note.lang_pair.from) }),
     "",
-    `${f.front} — ${f.back}`,
+    `${unbracket(f.front)} — ${f.back}`,
     f.example?.trim() ? t("Example: {text}", { text: f.example.trim() }) : null,
     ...memo.map((m) => t("My note: {text}", { text: m! })),
   ]
@@ -144,35 +145,41 @@ interface Faces {
  * One card per word, like a real one: the studied language on the white side
  * (word, pronunciation, example), the known language and the picture on the
  * cream side, and on a reverse card the example with the word blanked out.
- * A forward card lies white side up, a reverse card cream side up.
+ * A forward card lies white side up, a reverse card cream side up. A cloze
+ * (a sentence card) lies cream side up too: the translation, the picture and
+ * the sentence with its blanks; its white side is the whole sentence.
  * `covered`: the card under the top one (its picture, if it comes now, is put
  * in place, not brought in over the top card).
  */
 function faces(card: Card, note: Note, picTilt: "l" | "r", covered = false): Faces {
   const lang = note.lang_pair;
   const forward = card.template === "forward";
-  const say = () => void app.speech.say(note.fields.front, lang.from);
+  const sentence = card.template === "cloze";
+  const spoken = unbracket(note.fields.front);
+  const say = () => void app.speech.say(spoken, lang.from);
   const speakBtn = (label: string, onclick: () => void, cls = "speak") => {
     if (!app.speech.canSay(lang.from)) return null;
     const b = h("button", { class: cls, "aria-label": label, title: label, onclick });
     b.innerHTML = ICON_SPEAK;
     return b;
   };
-  const example = note.fields.example?.trim();
+  const example = sentence ? undefined : note.fields.example?.trim();
   /** The user's own note on a side, in pencil. */
   const memo = (text: string | undefined, l: string) => (text?.trim() ? h("div", { class: "memo", lang: l }, text.trim()) : null);
   const target = [
-    h("div", { class: "face", lang: lang.from }, note.fields.front, speakBtn(t("Pronounce"), say, "speak inline")),
+    sentence
+      ? h("div", { class: "face sentence", lang: lang.from }, ...clozeParts(note.fields.front).map((p) => (p.blank ? h("b", {}, p.text) : p.text)), speakBtn(t("Pronounce"), say, "speak inline"))
+      : h("div", { class: "face", lang: lang.from }, note.fields.front, speakBtn(t("Pronounce"), say, "speak inline")),
     example ? h("div", { class: "example", lang: lang.from }, example, speakBtn(t("Say the example"), () => void app.speech.say(example, lang.from), "speak small")) : null,
     memo(note.fields.memo_target, lang.from),
   ];
   // A reverse card's cream side also gets the example with the word blanked out (a cloze):
   // the translation says which word, the sentence which form. The white side shows it whole.
-  const gaps = forward ? null : gapped(note.fields.front, example, lang.from);
+  const gaps = sentence ? gappedCloze(note.fields.front) : forward ? null : gapped(note.fields.front, example, lang.from);
   const cloze = gaps ? h("div", { class: "example cloze", lang: lang.from }, ...gaps.flatMap((p, i) => (i ? [h("span", { class: "gap" }), p] : [p]))) : null;
   const known = [
     note.picture ? cutout(note.picture.key, picTilt) : note.noPicture ? null : livePicture(note.id, picTilt, covered),
-    h("div", { class: "face", lang: lang.to }, note.fields.back),
+    h("div", { class: sentence ? "face sentence" : "face", lang: lang.to }, note.fields.back),
     cloze,
     memo(note.fields.memo_known, lang.to),
   ];
@@ -424,7 +431,7 @@ class Table {
     const note = card && app.store.col.notes.get(card.note_id);
     if (!card || !note) return null;
     const forward = card.template === "forward";
-    return { known: forward, text: forward ? note.fields.back : note.fields.front, lang: forward ? note.lang_pair.to : note.lang_pair.from };
+    return { known: forward, text: forward ? note.fields.back : unbracket(note.fields.front), lang: forward ? note.lang_pair.to : note.lang_pair.from };
   }
 
   /** Today's cards as they lie crosswise, the latest last. */

@@ -19,7 +19,8 @@ const INSTRUCTIONS = `rcfc is the user's flashcard app for learning languages. E
 How to use these tools:
 - Call overview first to see the languages and stickers.
 - Add words in their dictionary form, nouns with their article where the language has one ("el perro", "der Hund"), the translation short (a word or two, the common meaning), and an example sentence in the studied language that shows the word in use. add_words never adds a word twice: one the user already has gets the stickers given, and the example and notes it lacks.
-- The example is also a fill-in-the-blank: the word is studied both ways, and when the user sees the translation and recalls the word, the app shows the example with the word blanked out ("никакой" + "No tengo ___ problema." → ningún). So write an example that holds the word itself, in this or another regular form, where the translation and the sentence together leave only this word: they pin down which word, and the sentence pins down which form. That matters most for grammar words (ningún, por, sich). The app finds the word by its letters, so a form spelt differently (fue for ir) means that side shows no sentence. A fill-in-the-blank card is never a separate card: add the word with such an example.
+- The example is also a fill-in-the-blank: the word is studied both ways, and when the user sees the translation and recalls the word, the app shows the example with the word blanked out ("никакой" + "No tengo ___ problema." → ningún). So write an example that holds the word itself, in this or another regular form, where the translation and the sentence together leave only this word: they pin down which word, and the sentence pins down which form. That matters most for grammar words (ningún, por, sich). The app finds the word by its letters, so a form spelt differently (fue for ir) means that side shows no sentence.
+- Sentence cards, for grammar practice (pronouns, verb forms, small words): the word is a whole sentence with the part to practise in [square brackets], the translation the whole sentence translated, no example: word "Le pedí el libro y ella [me lo] dio.", translation "I asked her for the book and she gave it to me.". It is one card: the user sees the translation, the picture and the sentence with its brackets blanked out, and recalls what goes there (several brackets are blanked together). The translation must leave only one answer. Make them when the user asks for grammar practice or sentences to fill in: many different sentences per point, each its own card, under a sticker for the point. A word doesn't turn into a sentence card or back: add a new one.
 - Words the user finds hard: find_words with order "hardest" (reviews / again / last_seen on each word).
 - Ids come from find_words or add_words. Act on the words the user means; ask before deleting many.
 - The app picks up changes on its next sync, usually within a minute while it's open.`;
@@ -29,7 +30,7 @@ const status = z.enum(["new", "learning", "known"]);
 const language = z.string().min(2).max(40).describe('A language code or name, e.g. "es" or "Spanish"');
 
 const newWord = z.object({
-  word: z.string().min(1).max(200).describe("The word or phrase in the studied language, in dictionary form (nouns with their article)"),
+  word: z.string().min(1).max(200).describe("The word or phrase in the studied language, in dictionary form (nouns with their article); or, for a sentence card, a sentence with the part to practise in [brackets]"),
   translation: z.string().min(1).max(200).describe("Its translation, short"),
   language: language.describe("The studied language (the word's)"),
   translation_language: language.optional().describe("The translation's language; default: the one this language's words already use"),

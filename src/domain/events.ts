@@ -73,7 +73,8 @@ export interface NoteEditedPayload {
   value: string;
 }
 
-export type CardTemplate = "forward" | "reverse";
+/** `cloze`: a sentence card's one card (src/domain/cloze.ts). */
+export type CardTemplate = "forward" | "reverse" | "cloze";
 
 export interface CardCreatedPayload {
   card_id: EntityId;

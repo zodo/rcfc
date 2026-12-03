@@ -14,6 +14,7 @@
 // allocation: past the cap the API answers 429 with Retry-After, never a bill.
 // Without an AI binding (local dev) it draws a placeholder instead.
 import { budgetDay, DEFAULT_DAILY_NEURONS, IMAGE_MODEL, MAX_DETAILS, meanings, NEURONS_PER_PICTURE, parsePlan, parseScene, parseSense, planPrompt, planProblem, retryMessages, PICTURE_H, PICTURE_W, SCENE_MODEL, sceneMessages, sceneSoFar, secondsToReset, senseFor, senseMessages, takeLines, type Plan, type PictureLine, type PictureRequest } from "../src/domain/pictures";
+import { isCloze, unbracket } from "../src/domain/cloze";
 import { isSyncCode } from "../src/domain/sync";
 import { json, type SqlDb } from "./sync";
 
@@ -74,7 +75,7 @@ async function refund(db: SqlDb, day: string, cost: number): Promise<void> {
 const NEURONS_SCENE = 2;
 
 /** Bump when a change to the prompts or models should draw shared pictures anew. */
-export const SHARED_VERSION = 1;
+export const SHARED_VERSION = 2;
 
 export type Drawn = { key: string; sense: string; scene: string } | { none: true; sense: string };
 
@@ -177,7 +178,7 @@ async function checked(ai: AiRunner, model: string, r: PictureRequest, sense: st
 }
 
 /** The user asked for this picture (a tap, or details): never answered with none. */
-const wants = (r: PictureRequest) => !!r.always || !!r.details;
+const wants = (r: PictureRequest) => !!r.always || !!r.details || isCloze(r.word);
 
 /** The scene LLM's reply streamed: `onText` gets all of it so far after each piece. Returns the whole reply. */
 async function chatStream(ai: AiRunner, messages: { role: string; content: string }[], maxTokens: number, onText: (text: string) => void): Promise<string> {
@@ -288,7 +289,7 @@ async function placeholderPicture(r: PictureRequest, env: PictureEnv): Promise<{
   const sense = senseFor(r) ?? meanings(r.translation)[0] ?? r.translation;
   const scene = parseScene(null, sense);
   const key = `pics/${crypto.randomUUID()}.svg`;
-  await env.MEDIA.put(key, placeholder(r.word, sense), { httpMetadata: { contentType: "image/svg+xml" } });
+  await env.MEDIA.put(key, placeholder(unbracket(r.word), sense), { httpMetadata: { contentType: "image/svg+xml" } });
   return { key, sense, scene };
 }
 

@@ -23,7 +23,7 @@ import {
 } from "../import/anything";
 import { refreshStatuses, statusById, statusWord } from "../statuses";
 import { baseLang, isLang } from "../domain/langs";
-import { h, langName, slip, toast } from "../ui/h";
+import { frontText, h, langName, slip, toast } from "../ui/h";
 import { marks } from "../ui/marks";
 import { deckFor, languagePicker, languages, lastLanguage, rememberLanguage, rememberTranslation, setOpenChip, translationFor } from "./languages";
 import { t, tn } from "../i18n/i18n";
@@ -271,6 +271,7 @@ const reasonText = (r: string): string =>
     "its language can't change: add it again instead": t("its language can't change: add it again instead"),
     "a word and its translation can't be emptied": t("a word and its translation can't be emptied"),
     "the translation can't be in the word's language": t("the translation can't be in the word's language"),
+    "a card can't turn into a sentence card or back: add it again instead": t("a card can't turn into a sentence card or back: add it again instead"),
   })[r] ?? r;
 
 const pen = (text: string, cls = "") => h("span", { class: `pen${cls}` }, text);
@@ -297,7 +298,7 @@ export function previewRows(p: Proposal): HTMLElement[] {
     const n = col.notes.get(e.noteId);
     const m = mergeOf(col, e);
     if (!n || (!m.edits.length && !m.stickers.length)) continue;
-    out.push(row("", h("span", { class: "w-front" }, n.fields.front), h("span", { class: "w-back muted" }, n.fields.back), status(n.id)));
+    out.push(row("", h("span", { class: "w-front" }, ...frontText(n.fields.front)), h("span", { class: "w-back muted" }, n.fields.back), status(n.id)));
     const s = sub([...m.stickers.map((x) => `+${x}`), ...m.edits.map((x) => `+${fieldName(x.field)}`)]);
     if (s) out.push(s);
   }
@@ -305,7 +306,7 @@ export function previewRows(p: Proposal): HTMLElement[] {
   for (const c of p.changes.changes) {
     const n = col.notes.get(c.noteId)!;
     if (c.remove) {
-      out.push(row("pv-gone", h("span", { class: "w-front" }, h("s", {}, n.fields.front)), h("span", { class: "w-back" }, h("s", {}, n.fields.back)), pen(t("deleted"), " w-p small")));
+      out.push(row("pv-gone", h("span", { class: "w-front" }, h("s", {}, ...frontText(n.fields.front))), h("span", { class: "w-back" }, h("s", {}, n.fields.back)), pen(t("deleted"), " w-p small")));
       continue;
     }
     const f = (field: string) => c.fields.find((x) => x.field === field);
@@ -313,7 +314,7 @@ export function previewRows(p: Proposal): HTMLElement[] {
     out.push(
       row(
         "",
-        h("span", { class: "w-front" }, front ? changed(front.from, front.to) : n.fields.front),
+        h("span", { class: "w-front" }, ...(front ? [changed(front.from, front.to)] : frontText(n.fields.front))),
         h("span", { class: "w-back muted" }, back ? changed(back.from, back.to) : n.fields.back),
         c.status ? pen(c.status === "known" ? t("known") : t("don't know"), " w-p small") : status(n.id),
       ),

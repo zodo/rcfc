@@ -5,6 +5,7 @@ import type { EventFactory, Note } from "./collection";
 import type { AppEvent, AssetAttached, LangPair, NoteEdited, NoteFields, NoteLangChanged, NotesLabeled } from "./events";
 import type { EntityId } from "./ids";
 import { noteKey } from "../import/anything";
+import { isCloze } from "./cloze";
 
 /** The user's own pencil notes, one per side: the studied language's (white) and the known language's (cream). */
 export const MEMO_TARGET = "memo_target";
@@ -72,6 +73,7 @@ export function addEvents(f: EventFactory, deckId: EntityId, d: CardDraft): { ev
     const v = clean(d.text[k]);
     if (k !== "front" && k !== "back" && v) fields[k] = v;
   }
+  if (isCloze(fields.front)) delete fields.example; // a sentence card is its own example
   const events = f.note(deckId, fields, d.lang_pair);
   const noteId = (events[0].payload as { note_id: EntityId }).note_id;
   for (const id of new Set(d.labels)) events.push(f.make<NotesLabeled>("notes_labeled", { label_id: id, note_ids: [noteId], on: true }));

@@ -10,13 +10,14 @@
 // events; a picture still drawing then follows the card.
 import { app, back as goBack, go, guardLeaving, hold, keepHoldsNext, sheetOr, subPage } from "../app";
 import { addEvents, draftOf, duplicates, MEMO_KNOWN, MEMO_TARGET, PICTURE_DETAILS, saveEvents, undoEvents, type CardDraft, type DraftPicture } from "../domain/cards";
+import { blanksOf, bracketed, carryBlanks, isCloze, tidy, toggleWord, unbracket, wordsOf, type Blank, type Word } from "../domain/cloze";
 import type { Note } from "../domain/collection";
 import { applyOption, askKey, clean as cleanFill, clearAuto, fillAsk, filledPlace, type FillOption, type FillPlace, type FillRequest, type FillText } from "../domain/fill";
 import type { NoteDeleted, NoteRestored } from "../domain/events";
 import type { EntityId } from "../domain/ids";
 import type { PicState, SketchResult } from "../pictures";
 import { foldWhenTight } from "../ui/fold";
-import { h, ICON_PEN, ICON_SPEAK, langName, langWord, slip } from "../ui/h";
+import { frontText, h, ICON_PEN, ICON_SPEAK, langName, langWord, slip } from "../ui/h";
 import { Ink } from "../ui/ink";
 import { arrowNote, pickWord } from "../ui/pencil";
 import { cutout, cutoutReady } from "../ui/picture";
@@ -53,7 +54,8 @@ export function editCard(noteId: EntityId): void {
 }
 
 const clean = (s: string) => s.normalize("NFC").trim();
-const picKey = (front: string, back: string, details: string) => [clean(front), clean(back), clean(details)].join("\u0000");
+/** What a picture is drawn for: a sentence card's blanks don't change it, being one does (its picture shows the sentence's situation). */
+const picKey = (front: string, back: string, details: string) => [isCloze(front) ? `\u0001${unbracket(clean(front))}` : clean(front), clean(back), clean(details)].join("\u0000");
 
 const queueText = (s: PicState): string =>
   s === "queued" ? t("the picture is on its way") : s === "drawing" ? t("drawing…") : s === "waiting" ? t("today's free pictures are used up; it comes tomorrow") : t("the picture couldn't be drawn");
@@ -120,6 +122,37 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const was = note ? structuredClone(note) : undefined;
   const front = input("front", { class: "ed-word", value: note?.fields.front ?? "", autocapitalize: "off", spellcheck: false, enterkeyhint: "next", "aria-label": t("Word") });
   // Words start in lower case on both sides (the keyboard capitalizes a field's first letter otherwise); a German noun is still typed with its capital.
+  // ---- a sentence card: the parts to practise cut out of the sentence (src/domain/cloze.ts) ----
+  // The sentence is typed as plain text; its blanks are kept apart, as ranges of it, and cut by tapping its words in a pencil copy under it.
+  /** Made as a sentence card it stays one, and a word stays a word: its cards are of that kind. */
+  const wasCloze = !!note && isCloze(note.fields.front);
+  let blanks: Blank[] = [];
+  if (note && wasCloze) {
+    const b = blanksOf(note.fields.front);
+    front.value = b.plain;
+    blanks = b.blanks;
+  }
+  /** The text the blanks are ranges of. */
+  let blanksFor = front.value;
+  /** The text typed or written since: the blanks follow it. */
+  const syncBlanks = () => {
+    if (front.value === blanksFor) return;
+    blanks = carryBlanks(blanksFor, front.value, blanks);
+    blanksFor = front.value;
+  };
+  const cloze = () => (syncBlanks(), blanks.length > 0);
+  /** The word as saved: a sentence with its blanks in brackets. */
+  const frontNow = () => (cloze() ? bracketed(front.value, blanks) : front.value);
+  /** Brackets typed in the sentence are blanks too: taken out of the text and cut. */
+  const takeBrackets = () => {
+    if (!/\[[^\]\n]*\]/.test(front.value)) return;
+    const caret = front.selectionStart ?? front.value.length;
+    const at = front.value.slice(0, caret).replace(/[[\]]/g, "").length;
+    const typed = blanksOf(front.value);
+    blanks = tidy(typed.plain, [...carryBlanks(blanksFor, typed.plain, blanks), ...typed.blanks]);
+    front.value = blanksFor = typed.plain;
+    front.setSelectionRange(at, at);
+  };
   const back = input("back", { class: "ed-trans", value: note?.fields.back ?? "", autocapitalize: "off", "aria-label": t("Translation") });
   const example = input("example", { class: "ed-example", value: note?.fields.example ?? "", "aria-label": t("Example") });
   const memoTarget = input(MEMO_TARGET, { class: "ed-memo", value: note?.fields[MEMO_TARGET] ?? "", placeholder: t("a note of your own"), "aria-label": t("Your note on this side") });
@@ -216,6 +249,50 @@ function open(note?: Note, over?: { leave: () => void }): void {
   exampleNote.text.textContent = t("an example, if you like");
   const dupNote = h("p", { class: "ed-dup", role: "status" });
 
+  /** Under a sentence, in pencil: its words, tapped to cut them out (and back). Shown from three words on, or with a blank. */
+  const blankLine = h("div", { class: "ed-blanks" });
+  const renderBlanks = () => {
+    const words = wordsOf(front.value);
+    const sentence = cloze();
+    // Edit keeps the card's kind: a word card's sentence gets no blanks.
+    const show = (!editing || wasCloze) && (words.length >= 3 || sentence);
+    front.classList.toggle("sentence", words.length >= 3 || wasCloze);
+    back.classList.toggle("sentence", sentence || wasCloze);
+    blankLine.hidden = !show;
+    blankLine.lang = from!;
+    if (!show) return void blankLine.replaceChildren();
+    const out = (w: Word) => blanks.some(([a, b]) => a <= w.start && w.end <= b);
+    blankLine.replaceChildren(
+      h("span", { class: "ed-blanks-says" }, sentence ? t("tap again to put it back") : t("tap what to practise:")),
+      ...words.map((w) =>
+        h(
+          "button",
+          {
+            type: "button",
+            class: `ed-blank-word${out(w) ? " out" : ""}`,
+            "aria-pressed": String(out(w)),
+            // The keyboard stays up: the sentence keeps the focus.
+            onmousedown: (e: Event) => e.preventDefault(),
+            onclick: () => cut(w),
+          },
+          w.text,
+        ),
+      ),
+    );
+  };
+  /** A word tapped: cut out, or put back. A saved sentence card keeps one blank at least. */
+  const cut = (w: Word) => {
+    syncBlanks();
+    const next = toggleWord(front.value, blanks, w);
+    if (wasCloze && !next.length) return void (hint.textContent = t("A sentence card keeps one blank at least."));
+    blanks = next;
+    hint.textContent = "";
+    update();
+    checkDup();
+    clearTimeout(timer);
+    timer = setTimeout(pause, PAUSE_MS); // becoming a sentence card redraws the picture: its situation, not a word
+  };
+
   // ---- stickers, stuck on the white side's corner ----
   const stickers = h("div", { class: "ed-stickers" });
   const target: StickerTarget = {
@@ -244,7 +321,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
   /** `always`: the user asked for a picture ("draw one"), so the answer is never none. */
   const draw = (force: boolean, via = sketcher, always = false) => {
     clearTimeout(timer);
-    const f = clean(front.value), b = clean(back.value);
+    const f = clean(frontNow()), b = clean(back.value);
     if (!f || !b || removed || !helpersOn()) return renderPic();
     const k = picKey(f, b, details);
     if (!force && k === drawnFor) return; // nothing new: leave the picture space as it is, a tap on it may be under way
@@ -433,7 +510,8 @@ function open(note?: Note, over?: { leave: () => void }): void {
     const mine = ++fillGen;
     filling = asking = undefined;
     if (!r) return renderFill(), false;
-    const keep = (): Set<FillPlace> | undefined => (keepExample ? new Set(["example"]) : undefined);
+    // A sentence card has no example: the fill writes none.
+    const keep = (): Set<FillPlace> | undefined => (keepExample || cloze() ? new Set(["example"]) : undefined);
     /** Streamed: the first option's places as they are written out, the filled place first. */
     const onFirst = (first: Partial<FillOption>) => {
       if (mine !== fillGen || askKey(askNow()) !== k) return;
@@ -495,13 +573,13 @@ function open(note?: Note, over?: { leave: () => void }): void {
   /** Take the suggested form of the word ("el banco" for "banco"); the translation and picture stay. */
   const takeSuggestion = () => {
     if (!suggestion || busy) return;
-    const was = picKey(front.value, back.value, details);
+    const was = picKey(frontNow(), back.value, details);
     ink.write(front, suggestion);
     suggestion = "";
     if (shown) shown = { ...shown, word: front.value };
     asked = askKey(askNow());
     // Same meaning: the picture drawn (or drawing) for the old form is this word's picture.
-    if (drawnFor === was) drawnFor = picKey(front.value, back.value, details);
+    if (drawnFor === was) drawnFor = picKey(frontNow(), back.value, details);
     update();
     renderFill();
     checkDup();
@@ -537,15 +615,15 @@ function open(note?: Note, over?: { leave: () => void }): void {
     transFill.replaceChildren(...(place === "back" && auto.has("back") ? or("translation", to) : []));
     // Looking it up: the pencil waits on the first place still to be filled in (the word or translation,
     // then the example), so it goes from one to the next and never leaves the card in between.
-    const awaited = asking ? ([filledPlace(asking), "example"] as const).filter((p): p is FillPlace => !!p) : [];
+    const awaited = asking ? ([filledPlace(asking), cloze() ? undefined : "example"] as const).filter((p): p is FillPlace => !!p) : [];
     const waitOn = awaited.map((p) => places[p]).find((el) => !cleanFill(el.value)) ?? null;
     ink.waitAt(filling ? waitOn : null);
   };
 
   // ---- duplicates: told as soon as typing pauses ----
   const checkDup = () => {
-    const d = duplicates(store.col.liveNotes(), { front: front.value, back: back.value, lang_pair: { from: from!, to } }, note?.id);
-    const link = (n: Note) => h("button", { type: "button", class: "link", onclick: () => openOver(n.id) }, `${n.fields.front} · ${n.fields.back}`);
+    const d = duplicates(store.col.liveNotes(), { front: frontNow(), back: back.value, lang_pair: { from: from!, to } }, note?.id);
+    const link = (n: Note) => h("button", { type: "button", class: "link", onclick: () => openOver(n.id) }, `${unbracket(n.fields.front)} · ${n.fields.back}`);
     const said = d.exact ? `=${d.exact.id}:${d.exact.fields.back}` : d.sameWord.map((n) => `${n.id}:${n.fields.back}`).join();
     if (said === dupSaid) return d; // the same note: left as it is, a tap on its link may be under way
     dupSaid = said;
@@ -565,9 +643,13 @@ function open(note?: Note, over?: { leave: () => void }): void {
     fromWord.text.textContent = fromText;
     if (editing) (word as HTMLElement).textContent = fromText;
     toWord.text.textContent = clean(back.value) ? langName(to) : langIn(langWord(to));
-    wordNote.text.replaceChildren(...(clean(front.value) ? [word] : tx("the {lang} word goes here", { lang: word })));
+    wordNote.text.replaceChildren(...(clean(front.value) ? [word] : tx("the {lang} word or a sentence goes here", { lang: word })));
     transNote.text.replaceChildren(...(clean(back.value) ? [trans] : tx("its {lang} translation goes here", { lang: trans })));
     exampleNote.el.classList.toggle("gone", !!clean(example.value));
+    // A sentence card is its own example: the place goes, what was typed there stays in the draft.
+    const sentence = cloze();
+    example.hidden = exampleNote.el.hidden = sentence;
+    renderBlanks();
     front.lang = from!;
     example.lang = from!;
     back.lang = to;
@@ -588,6 +670,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
   let fillTimer: ReturnType<typeof setTimeout> | undefined;
   for (const el of [front, back]) {
     el.addEventListener("input", () => {
+      if (el === front) takeBrackets();
       typed(el === front ? "front" : "back");
       // A translation typed in other letters (Cyrillic on an English side) is in another language: the side says so.
       if (el === back) {
@@ -631,18 +714,19 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const hint = h("p", { class: "ed-hint", role: "alert" });
   const draft = (): CardDraft => {
     const d = draftOf({ from: from!, to }, note, labels);
-    d.text = { front: front.value, back: back.value, example: example.value, memo_target: memoTarget.value, memo_known: memoKnown.value };
+    d.text = { front: frontNow(), back: back.value, example: example.value, memo_target: memoTarget.value, memo_known: memoKnown.value };
     d.lang_pair = { from: note?.lang_pair.from ?? from!, to };
     d.labels = labels;
-    const current = picKey(front.value, back.value, details);
+    const current = picKey(frontNow(), back.value, details);
     d.picture = removed || (problem === "none" && !pending && drawnFor === current) ? null : !pending && drawn && drawnFor === current ? drawn : undefined;
     return d;
   };
   /** Why the card can't be added (or saved) as it is. */
-  const whyNot = (): "word" | "translation" | "repeat" | undefined => (!clean(front.value) ? "word" : !clean(back.value) ? "translation" : checkDup().exact ? "repeat" : undefined);
+  const whyNot = (): "word" | "translation" | "blank" | "repeat" | undefined =>
+    !clean(front.value) ? "word" : !clean(back.value) ? "translation" : wasCloze && !cloze() ? "blank" : checkDup().exact ? "repeat" : undefined;
   const ready = (): boolean => {
     const why = whyNot();
-    hint.textContent = why === "word" ? t("The word is missing.") : why === "translation" ? t("The translation is missing.") : why === "repeat" ? t("This card is already in your words.") : "";
+    hint.textContent = why === "word" ? t("The word is missing.") : why === "translation" ? t("The translation is missing.") : why === "repeat" ? t("This card is already in your words.") : why === "blank" ? t("A sentence card keeps one blank at least.") : "";
     if (why === "word") front.focus();
     if (why === "translation") back.focus();
     return !why;
@@ -686,6 +770,8 @@ function open(note?: Note, over?: { leave: () => void }): void {
   const fresh = () => {
     ink.clear();
     for (const el of [front, back, example, memoTarget, memoKnown]) el.value = "";
+    blanks = [];
+    blanksFor = "";
     labels = openSticker();
     sketcher = pictures.sketcher();
     dropSketch();
@@ -724,7 +810,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     sketcher.cancel();
     await store.append([store.factory.make<NoteDeleted>("note_deleted", { note_id: note.id })]);
     away();
-    slip(t("Deleted {word}", { word: note.fields.front }), t("Undo"), () => unDelete(note.id));
+    slip(t("Deleted {word}", { word: unbracket(note.fields.front) }), t("Undo"), () => unDelete(note.id));
   });
 
   // ---- leaving: a new card not added yet asks first; an edit is saved, with Undo ----
@@ -818,7 +904,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     if (wait) void pictures.adopt(note.id, wait, was?.picture?.key);
     away(then);
     if (events.length && was)
-      slip(t("Saved {word}", { word: clean(front.value) || note.fields.front }), t("Undo"), () => {
+      slip(t("Saved {word}", { word: clean(front.value) || unbracket(note.fields.front) }), t("Undo"), () => {
         const cur = store.col.liveNote(note.id);
         if (!cur) return;
         const undo = undoEvents(store.factory, cur, store.col.labelsOf(note.id).map((l) => l.id), was, wears);
@@ -863,7 +949,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
           "button",
           { type: "button", class: "ed-added-row", onclick: () => openOver(id) },
           n.picture ? cutout(n.picture.key) : h("span", { class: `ed-added-pic${pictures.state(id) ? " busy" : ""}` }),
-          h("span", { class: "ed-added-word", lang: n.lang_pair.from }, n.fields.front),
+          h("span", { class: "ed-added-word", lang: n.lang_pair.from }, ...frontText(n.fields.front)),
           h("span", { class: "ed-added-trans", lang: n.lang_pair.to }, n.fields.back),
         ),
       ];
@@ -878,6 +964,7 @@ function open(note?: Note, over?: { leave: () => void }): void {
     stickers,
     h("div", { class: "ed-word-line" }, front, speak),
     h("div", { class: "ed-note-row" }, wordNote.el, wordFill),
+    blankLine,
     dupNote,
     example,
     exampleNote.el,
@@ -926,8 +1013,8 @@ function open(note?: Note, over?: { leave: () => void }): void {
       const now = store.col.liveNote(note.id)?.picture;
       if (now && !drawn && !pending && !removed) {
         drawn = { ...now };
-        drawnFor = picKey(front.value, back.value, details);
-        drawnWords = picKey(front.value, back.value, "");
+        drawnFor = picKey(frontNow(), back.value, details);
+        drawnWords = picKey(frontNow(), back.value, "");
       }
       renderPic();
     }

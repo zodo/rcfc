@@ -3400,3 +3400,76 @@ html.sum-zoom body {
   max-width: 72%;
   max-height: 80%;
 }
+
+/* A sentence card (cloze): sentences, not words, so smaller; the answer in the whole sentence is bold. */
+.face.sentence {
+  font-size: clamp(20px, 5.6vw, 25px);
+  line-height: 1.35;
+  max-width: 24ch;
+  text-wrap: balance;
+}
+.face.sentence b {
+  font-weight: 700;
+}
+.face.sentence + .example.cloze {
+  font-size: 18px;
+}
+/* a sentence card's blanks in a list */
+u.blanked {
+  text-decoration-color: var(--pencil);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.pile-word.sentence {
+  font-size: 0.8em;
+  line-height: 1.2;
+}
+
+/* The card editor, a sentence card: under the sentence a pencil copy of its words, tapped to cut them out of it (src/screens/card.ts). */
+/* a sentence in a one-line field: small enough to show most of it (the pencil copy under it shows it all) */
+.ed-side input.ed-word.sentence,
+.ed-side input.ed-trans.sentence {
+  font-size: 18px;
+}
+.ed-side input[hidden] {
+  display: none;
+}
+.ed-blanks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 3px;
+  margin: 2px 0 4px;
+  padding-left: 28px;
+  color: var(--pencil);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ed-blanks[hidden] {
+  display: none;
+}
+.ed-blanks-says {
+  width: 100%;
+  color: var(--muted);
+  font-size: 14.5px;
+  transform: rotate(-1deg);
+  transform-origin: left center;
+}
+.ed-blank-word {
+  padding: 0 4px;
+  border-radius: 2px;
+  color: inherit;
+  font: inherit;
+  border-bottom: 1.5px dotted transparent;
+}
+@media (hover: hover) {
+  .ed-blank-word:hover {
+    border-bottom-color: currentColor;
+  }
+}
+/* cut out of the card: the table shows through, the word left in it in pencil */
+.ed-blank-word.out {
+  background: var(--table);
+  color: var(--on-table-muted);
+  box-shadow: inset 0 1px 2px rgb(var(--shadow) / 0.35);
+}

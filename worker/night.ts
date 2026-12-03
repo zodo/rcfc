@@ -11,7 +11,7 @@
 import { Collection, EventFactory, type Note } from "../src/domain/collection";
 import type { AppEvent, AssetAttached } from "../src/domain/events";
 import { budgetDay, NEURONS_PER_PICTURE, type PictureRequest } from "../src/domain/pictures";
-import type { SummaryRequest } from "../src/domain/summary";
+import { summaryRequestOk, type SummaryRequest } from "../src/domain/summary";
 import { monotonicClock } from "../src/domain/wordbook";
 import { makePicture, reserve, type AiRunner, type PictureEnv } from "./pictures";
 import { makeSummary } from "./summary";
@@ -100,6 +100,7 @@ export async function night(ai: AiRunner, env: PictureEnv, o: { cap?: number; ma
       for (const lang of new Set([from, to])) {
         if (late()) return { ...out, stopped: "time" };
         const r: SummaryRequest = { from, to, in: lang, word: n.fields.front, translation: n.fields.back };
+        if (!summaryRequestOk(r)) continue; // a sentence card has no word notes
         const res = await makeSummary(ai, r, env, cap).catch(() => "failed" as const);
         if (res === "limit") return { ...out, stopped: "budget" };
         if (res === "made") out.notes++;

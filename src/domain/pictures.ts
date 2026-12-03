@@ -9,6 +9,8 @@
 // "thirteen apples"), and words no picture can show (of, however) get none. The scene writer never sees the
 // example: given one, it drew the sentence's situation instead of the word.
 
+import { isCloze, unbracket } from "./cloze";
+
 export const PICTURE_W = 768;
 export const PICTURE_H = 512;
 
@@ -50,6 +52,7 @@ export function meanings(translation: string): string[] {
 export function senseFor(r: PictureRequest): string | undefined {
   const s = r.sense?.trim();
   if (s) return s;
+  if (isCloze(r.word)) return r.translation.trim(); // a sentence card: its translation is one sentence, commas and all
   const m = meanings(r.translation);
   if (m.length > 1 && r.example?.trim()) return undefined;
   return m[0] ?? r.translation;
@@ -88,7 +91,7 @@ const SCENE_RULES = `Rules for a scene:
 - The picture must point to this word, not to a near neighbour: include the one detail that tells this meaning apart from similar words (think, know, understand; look, see; can, strong; buy, customer). E.g. for getting up early: a person already dressed, drinking coffee, a small sun just rising, a rooster crowing.
 - No stock symbols standing for the meaning: no lightbulbs, question marks, exclamation marks, hearts, check marks, thumbs up, magnifying glasses, keys, mirrors, forking paths, glows or sparkles, and no apple as a stand-in object, unless the word is that very thing.
 - The image model can't draw these, so never ask for them: more than three people or a crowd, something missing or absent ("without", "no", "not", "used to be"), time passing or before/after, a figure repeated, distance or "far away", split panels, arrows.
-- Never "a person", "someone" or "they": pick a man or a woman. If the word itself is masculine or feminine (la enfermera, der Arzt), match it; otherwise a woman as often as a man, and against the cliché as often as with it (a doctor, an engineer, a boss, a nurse may be either).
+- Never "a person", "someone" or "they": pick a man or a woman. If the word itself is masculine or feminine (la enfermera, der Arzt), match it.
 - Political and social words (immigrant, border, homeland, slave, poor, rich, police, soldier) are shown plainly: what the word names, with no feelings, hopes, pride or judgement added (an immigrant: a man with a suitcase at a train station). A country: one landmark of it, never people in costume.
 - Family words show the role by what the person does, not a hug (a father: a man teaching his son to ride a bike; a mother: a woman walking her little son to school by the hand).
 - Never a body, a wound, a pool of blood or a weapon aimed at a person. Violent and sad words get a picture of their own, not a shared symbol: war: a soldier beside a tank; to kill: a knight striking a dragon; death: a gravestone; to die: a wilting flower; blood: a red drop on a fingertip. Murder: "none".
@@ -108,27 +111,29 @@ export function sceneSystem(always = false): string {
   return `${INTRO}\n${KINDS}\n${SCENE_RULES}\nReturn JSON: {"kind": "scene", "scene": "<the scene>"}, {"kind": "digits", "digits": "<the digits>"} or {"kind": "none"}`;
 }
 
+/**
+ * A sentence card's picture (src/domain/cloze.ts): the sentence's situation,
+ * who does what to whom, since that is what its blanks (pronouns, verb
+ * forms) are about. Always a scene: a sentence has something to show.
+ */
+const SENTENCE_INTRO = `You write the subject for a flashcard illustration that helps a language learner remember one sentence. Show its situation: who does what to whom, so the learner can tell from the picture what the sentence says.`;
+
 /** Word and the meaning decided before (never the example), plus the user's details. With details the user wants a picture. */
 export function sceneMessages(r: PictureRequest, sense: string): { role: "system" | "user"; content: string }[] {
+  if (isCloze(r.word)) {
+    const lines = [`Sentence: ${unbracket(r.word)}`, `Meaning: ${sense}`];
+    if (r.details?.trim()) lines.push(`Details: ${r.details.trim()}`);
+    return [
+      { role: "system", content: `${SENTENCE_INTRO}\n${SCENE_RULES}\nReturn JSON: {"kind": "scene", "scene": "<the scene>"}` },
+      { role: "user", content: lines.join("\n") },
+    ];
+  }
   const lines = [`Word: ${r.word}`, `Meaning: ${sense}`];
   if (r.details?.trim()) lines.push(`Details: ${r.details.trim()}`);
-  // Last, and only about who: as "Person: a woman" it read as a call for a person, and "that", "only" and "still" got scenes again.
-  lines.push(`(Only if you choose a scene with a person in it: make them a ${womanOrMan(r.word, sense)}, unless the word itself is masculine or feminine, like la secretaria or der Lehrer: then match the word. This never changes the kind.)`);
   return [
     { role: "system", content: sceneSystem(r.always || !!r.details?.trim()) },
     { role: "user", content: lines.join("\n") },
   ];
-}
-
-/**
- * Who a scene shows when the word doesn't say: each request is on its own, so
- * "a woman as often as a man" in the prompt alone gave a man for doctor,
- * engineer, teacher, cook and pilot. Fixed per word, so a redraw keeps it.
- */
-export function womanOrMan(word: string, sense: string): "woman" | "man" {
-  let h = 0x811c9dc5; // FNV-1a: a plain sum's low bit is just the letters' parity
-  for (const c of `${word}\n${sense}`) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193);
-  return (h >>> 16) & 1 ? "woman" : "man";
 }
 
 /** What to draw: a scene, numerals cut from paper (`scene` describes them for the pencil), or nothing. */

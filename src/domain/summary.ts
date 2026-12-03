@@ -4,6 +4,7 @@
 // where they open on a page from the Notes pocket (src/ui/notes.ts). Pure, so the
 // Worker (worker/summary.ts), the client and tests share it.
 import { clean, languageName, MAX_FILL_TEXT } from "./fill";
+import { isCloze } from "./cloze";
 
 /**
  * DeepSeek V4.1 Flash, thinking off. Compared on 10 Spanish words written in
@@ -50,7 +51,8 @@ export interface Summary {
 
 export function summaryRequestOk(r: SummaryRequest): boolean {
   const w = clean(r.word), t = clean(r.translation);
-  return !!w && !!t && w.length <= MAX_FILL_TEXT && t.length <= MAX_FILL_TEXT && (r.in === r.from || r.in === r.to);
+  // A sentence card has no word notes: the prompt is about one word.
+  return !!w && !!t && !isCloze(w) && w.length <= MAX_FILL_TEXT && t.length <= MAX_FILL_TEXT && (r.in === r.from || r.in === r.to);
 }
 
 /** The messages for one summary. */

@@ -287,7 +287,7 @@ async function run(s: Browser, url: string) {
   await s.until("Add: Spanish", `document.querySelector("select[name=language]")?.selectedOptions[0]?.textContent === "Spanish"`);
 
   log("a blank card: pencil notes point at its places, the languages in them");
-  await s.until("arrow notes", `${noteText(".ed-note-word")} === "the Spanish word goes here" && ${noteText(".ed-note-trans")} === "its English translation goes here"`);
+  await s.until("arrow notes", `${noteText(".ed-note-word")} === "the Spanish word or a sentence goes here" && ${noteText(".ed-note-trans")} === "its English translation goes here"`);
   await shot(s, "add-blank");
 
   log("add two cards; the second one's picture draws itself on the card before Add");
@@ -895,6 +895,23 @@ async function run(s: Browser, url: string) {
   await s.click(".finish .cross-tap");
   await s.until("today's cards again", `!document.querySelector(".finish") && document.querySelector(".flashcard:not(.leaving)")`);
   await s.click("button[aria-label=Close]");
+
+  log("a sentence card: words tapped in the pencil copy under it are cut out, the example place goes; Words shows it from near its blank");
+  await s.until("the table", `document.querySelector("nav .nav-item")`);
+  await s.click("nav .nav-item", "Words");
+  await s.click("button.add-btn");
+  await s.until("a blank card", `document.querySelector("input[name=front]")?.value === ""`);
+  await s.type("input[name=front]", "Le pedí el libro y ella me lo dio.");
+  await s.until("its pencil copy", `document.querySelectorAll(".ed-blank-word").length === 9`);
+  await s.click(".ed-blank-word", "me");
+  await s.click(".ed-blank-word", "lo");
+  await s.until("cut, the example place gone", `document.querySelectorAll(".ed-blank-word.out").length === 2 && document.querySelector("input[name=example]").hidden`);
+  await s.type("input[name=back]", "I asked her for the book and she gave it to me.");
+  await s.click("button.ed-add", "Add");
+  await s.until("added, its blank underlined", `[...document.querySelectorAll(".ed-added-word")].some((e) => e.querySelector("u.blanked")?.textContent === "me lo")`);
+  await s.click("button[aria-label=Back]");
+  await s.until("on Words, near its blank", `[...document.querySelectorAll(".list .w-front")].some((e) => e.textContent === "… y ella me lo dio." && e.querySelector("u.blanked"))`);
+  await shot(s, "words-sentence");
 
   log("no uncaught errors");
   const errors = [...s.errors, ...(await s.js<string[]>("return window.__rcfcErrors ?? [];"))];
