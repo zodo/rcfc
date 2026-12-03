@@ -838,8 +838,9 @@ header.top.sub .back svg {
    cards pivot, the name on it; the top card's word above it, a picture above and the word below */
 .pile-band.sticker {
   position: absolute;
-  left: -9px;
-  right: -9px;
+  left: -14px;
+  right: -14px;
+  max-width: none;
   top: 50%;
   translate: 0 -50%;
   z-index: 1;
@@ -3371,6 +3372,16 @@ html.sum-zoom body {
   }
 }
 
+/* its ends bend round the deck's sides: shaded where they turn away */
+.pile-band.sticker::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--cut-4);
+  background: linear-gradient(90deg, rgb(var(--shadow) / 0.28), rgb(var(--shadow) / 0.1) 9px, transparent 14px, transparent calc(100% - 14px), rgb(var(--shadow) / 0.1) calc(100% - 9px), rgb(var(--shadow) / 0.28));
+  pointer-events: none;
+}
 .bundle .pile-top {
   display: grid;
   grid-template-rows: minmax(0, 1fr) 40px minmax(0, 1fr);
