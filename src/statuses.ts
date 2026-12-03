@@ -4,6 +4,7 @@
 import { app } from "./app";
 import type { Note } from "./domain/collection";
 import type { EntityId } from "./domain/ids";
+import type { NotesStatus } from "./domain/events";
 import { KNOWN_HORIZON_MS, wordStatus, type WordStatus } from "./domain/scheduler";
 import { t } from "./i18n/i18n";
 
@@ -25,10 +26,38 @@ export function statusById(id: EntityId): WordStatus {
   return (n && statusOf(n)) ?? "learning";
 }
 
-/** Predict a week ahead for these words' cards (default: every word). */
-export async function refreshStatuses(lang?: string | null): Promise<void> {
+/** Predict a week ahead for these words' cards (default: every word), and write down what changed. */
+export async function refreshStatuses(lang?: string | null, noteIds?: readonly EntityId[]): Promise<void> {
   const { store } = app;
   const { col } = store;
-  const cards = col.liveCards().filter((c) => !lang || col.notes.get(c.note_id)!.lang_pair.from === lang);
+  const only = noteIds && new Set(noteIds);
+  const cards = col.liveCards().filter((c) => (!lang || col.notes.get(c.note_id)!.lang_pair.from === lang) && (!only || only.has(c.note_id)));
   for (const [id, p] of await store.predictAt(cards, Date.now() + KNOWN_HORIZON_MS)) weekAhead.set(id, p);
+  await recordStatuses(new Set(cards.map((c) => c.note_id)));
+}
+
+/**
+ * Words that became known by the model, or stopped being, since the app last
+ * wrote it down (`notes_status`): for the Claude connector, which has no model.
+ * Words known by Easy answers alone it sees by itself.
+ */
+async function recordStatuses(ids: ReadonlySet<EntityId>): Promise<void> {
+  const { store } = app;
+  const { col } = store;
+  const known: EntityId[] = [], unknown: EntityId[] = [];
+  for (const id of ids) {
+    const n = col.notes.get(id);
+    if (!n || n.deleted) continue;
+    const cards = (col.cardsByNote.get(id) ?? []).map((c) => col.cards.get(c)!);
+    if (wordStatus(cards, new Map()) !== undefined) continue; // new, or known by Easy alone
+    const s = statusOf(n);
+    if (s === undefined) continue;
+    const written = col.seenKnown(id) !== undefined;
+    if (s === "known" && !written) known.push(id);
+    else if (s !== "known" && n.seen?.known && written) unknown.push(id);
+  }
+  const events = [];
+  if (known.length) events.push(store.factory.make<NotesStatus>("notes_status", { note_ids: known, known: true }));
+  if (unknown.length) events.push(store.factory.make<NotesStatus>("notes_status", { note_ids: unknown, known: false }));
+  if (events.length) await store.append(events);
 }

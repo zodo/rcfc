@@ -42,6 +42,7 @@ import { notesOpen, openNotes } from "../ui/notes";
 import { EDGE, Turn } from "../ui/turn";
 import { languages, lastLanguage, rememberLanguage } from "./languages";
 import { t, tn } from "../i18n/i18n";
+import { refreshStatuses } from "../statuses";
 
 /** Cards drawn under the top one; the pile's shadow stands in for the rest. */
 const SHOWN = 6;
@@ -263,6 +264,8 @@ class Table {
     this.status.textContent = "";
     this.recall.textContent = "";
     const fresh = s.answered > 0; // finished just now: the check is drawn in, the cards move over
+    // Today's words known now or no longer, written down for the Claude connector.
+    if (fresh) void refreshStatuses(null, [...new Set(s.doneToday().map((id) => app.store.col.cards.get(id)?.note_id ?? 0))]).catch(() => {});
     const title = h("div", { class: "finish-title" }, !done ? t("Nothing due") : rounds ? t("Bonus done") : t("Done for today"));
     const fin = h("div", { class: "finish" }, done ? checks(rounds, fresh, this.seed) : null, title);
     // Words not done today: more, and all of them on a sticker that has more than that left.

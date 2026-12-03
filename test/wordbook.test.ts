@@ -50,6 +50,28 @@ describe("wordbook: reading", () => {
     expect(w.find().words.map((x) => x.word)).toEqual(["el perro", "el gato"]);
   });
 
+  it("takes the app's word that a word is known by the model, until it is answered again", () => {
+    const { events, f } = userLog();
+    const perro = book(events).find({ text: "perro" }).words[0];
+    expect(perro.status).toBe("learning");
+    const seen = f.make("notes_status", { note_ids: [perro.id], known: true });
+    const day = new Date(seen.ts).toISOString().slice(0, 10);
+    const w = book([...events, seen]);
+    expect(w.find({ text: "perro" }).words[0]).toMatchObject({ status: "known", known_since: day });
+    expect(w.overview().languages[0]).toMatchObject({ known: 1, learning: 0, new: 1 });
+    expect(w.find({ known_since_from: day }).words.map((x) => x.word)).toEqual(["el perro"]);
+    expect(w.find({ known_since_from: "2999-01-01" }).total).toBe(0);
+    // Answered again: the app weighs it again; until it writes, the word reads as learning.
+    const col = new Collection();
+    for (const e of events) col.apply(e);
+    const card = col.cardsByNote.get(perro.id)![0];
+    const later = new EventFactory("phone", () => seen.ts + 60_000);
+    const again = later.make("review", { card_id: card, note_id: perro.id, deck_id: 11, preset_id: 7, rating: 1, duration_ms: 3000, tz_offset_min: 180, pile: "lang:es" });
+    expect(book([...events, seen, again]).find({ text: "perro" }).words[0].status).toBe("learning");
+    // No longer known: written as such.
+    expect(book([...events, seen, f.make("notes_status", { note_ids: [perro.id], known: false })]).find({ text: "perro" }).words[0].status).toBe("learning");
+  });
+
   it("lists words with their languages, notes and status", () => {
     const w = book();
     const { total, words } = w.find();

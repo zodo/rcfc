@@ -38,6 +38,8 @@ export interface Note {
   order: number;
   /** ts of the latest "learn these next" (notes_prioritized): new words go out latest first. */
   priority?: number;
+  /** What the app last saw of it being known by the model (`notes_status`), and when. */
+  seen?: { known: boolean; ts: number };
   /**
    * Word, translation and translation language it had before they were edited:
    * the importer and add_words take a row matching one of them as this word, so
@@ -185,6 +187,12 @@ export class Collection {
         for (const id of e.payload.note_ids) {
           const n = this.notes.get(id);
           if (n) n.priority = Math.max(n.priority ?? 0, e.ts);
+        }
+        break;
+      case "notes_status":
+        for (const id of e.payload.note_ids) {
+          const n = this.notes.get(id);
+          if (n && e.ts >= (n.seen?.ts ?? -Infinity)) n.seen = { known: e.payload.known, ts: e.ts };
         }
         break;
       case "card_created": {
@@ -385,6 +393,17 @@ export class Collection {
       if (c.last_review_ts !== undefined && (last === undefined || c.last_review_ts > last)) last = c.last_review_ts;
     }
     return { reviews, again, ...(last !== undefined ? { last_seen: last } : {}) };
+  }
+
+  /**
+   * When the app saw this word become known by the model (`notes_status`), if it
+   * still is: no answer since, which the app would weigh again.
+   */
+  seenKnown(noteId: EntityId): number | undefined {
+    const seen = this.notes.get(noteId)?.seen;
+    if (!seen?.known) return undefined;
+    const last = this.practice(noteId).last_seen;
+    return last === undefined || last <= seen.ts ? seen.ts : undefined;
   }
 
   labelsOf(noteId: EntityId): Label[] {

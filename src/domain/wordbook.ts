@@ -36,6 +36,8 @@ export interface WordView {
   translation_language: string;
   stickers: string[];
   status: WordStatus;
+  /** Known: the day it became known (YYYY-MM-DD). */
+  known_since?: string;
   /** How it has gone (`Collection.practice`), as the words file's last columns: answers, how many were Again, the day last answered. */
   reviews: number;
   again: number;
@@ -48,6 +50,8 @@ export interface WordQuery {
   language?: string;
   sticker?: string;
   status?: WordStatus;
+  /** Only words known since this day (YYYY-MM-DD), that day included. */
+  known_since_from?: string;
   /** Text anywhere in the word, translation, example or notes (case and accents aside). */
   text?: string;
   /** Deleted words instead of live ones (to restore them). */
@@ -120,8 +124,16 @@ export class Wordbook {
   status(n: Note): WordStatus {
     const cards = (this.col.cardsByNote.get(n.id) ?? []).map((id) => this.col.cards.get(id)!);
     // The app also counts as known a word the model predicts recalled a week
-    // ahead; the server has no model, so those read as learning here.
-    return wordStatus(cards, new Map()) ?? "learning";
+    // ahead; the server has no model, so it takes what the app last saw (`notes_status`).
+    const s = wordStatus(cards, new Map());
+    if (s === "known" || s === "new") return s;
+    return this.col.seenKnown(n.id) !== undefined ? "known" : "learning";
+  }
+
+  /** The day it became known: the app saw it (`notes_status`), else its last answer (Easy on every studied face). */
+  private knownSince(n: Note): string {
+    const ts = this.col.seenKnown(n.id) ?? this.col.practice(n.id).last_seen ?? 0;
+    return new Date(ts).toISOString().slice(0, 10);
   }
 
   view(n: Note): WordView {
@@ -137,6 +149,7 @@ export class Wordbook {
       translation_language: n.lang_pair.to,
       stickers: this.col.labelsOf(n.id).map((l) => l.name),
       status: this.status(n),
+      ...(this.status(n) === "known" ? { known_since: this.knownSince(n) } : {}),
       ...this.practice(n),
       has_picture: !!n.picture,
       ...(n.deleted ? { deleted: true as const } : {}),
@@ -158,6 +171,7 @@ export class Wordbook {
       (n) =>
         (lang === undefined || n.lang_pair.from === lang) &&
         (q.status === undefined || this.status(n) === q.status) &&
+        (q.known_since_from === undefined || (this.status(n) === "known" && this.knownSince(n) >= q.known_since_from)) &&
         (text === undefined || Object.values(n.fields).some((v) => v && fold(v).includes(text))),
     );
     if (q.order === "hardest") {

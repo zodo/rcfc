@@ -76,11 +76,12 @@ export function wordsServer(db: SqlDb, code: string): McpServer {
     "find_words",
     {
       title: "Find words",
-      description: "List the user's words, oldest first or hardest first, optionally narrowed by language, sticker, status or text. Returns the total matching and one page of words with their ids and how each has gone: reviews (times answered, both directions), again (times not remembered), last_seen (the day last answered).",
+      description: "List the user's words, oldest first or hardest first, optionally narrowed by language, sticker, status or text. Returns the total matching and one page of words with their ids and how each has gone: reviews (times answered, both directions), again (times not remembered), last_seen (the day last answered); a known word also has known_since (the day it became known: answered Easy, or the app's model found it remembered a week ahead). known_since_from finds the words that became known since a day, e.g. to add other forms of verbs whose infinitive was just learned.",
       inputSchema: z.object({
         language: language.optional(),
         sticker: z.string().max(30).optional().describe("Only words wearing this sticker"),
         status: status.optional(),
+        known_since_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Only words known since this day (YYYY-MM-DD), that day included"),
         text: z.string().max(200).optional().describe("Text anywhere in the word, translation, example or notes (case and accents ignored)"),
         deleted: z.boolean().optional().describe("List deleted words instead (to restore them)"),
         order: z.enum(["oldest", "hardest"]).optional().describe('"hardest": most again answers first, to find the words the user struggles with; default "oldest"'),

@@ -106,6 +106,17 @@ export interface NotesPrioritizedPayload {
 }
 
 /**
+ * The app saw these words become known, or stop being known, by the model's
+ * recall a week ahead (`wordStatus`): written by the app, which has the model,
+ * for the Claude connector, which hasn't. Only these changes are written;
+ * words known by Easy answers alone are known without it. Holds until a later answer.
+ */
+export interface NotesStatusPayload {
+  note_ids: EntityId[];
+  known: boolean;
+}
+
+/**
  * One answer. Raw facts only: RWKV inputs (day_offset, elapsed, state) are
  * derived at replay (src/domain/rows.ts). The envelope `ts` is the answer time.
  * note/deck/preset ids are recorded as of the answer, so later moves or
@@ -208,6 +219,7 @@ export type NoteLangChanged = EventEnvelope<"note_lang_changed", NoteLangChanged
 export type NoteDeleted = EventEnvelope<"note_deleted", NoteDeletedPayload>;
 export type NoteRestored = EventEnvelope<"note_restored", NoteRestoredPayload>;
 export type NotesPrioritized = EventEnvelope<"notes_prioritized", NotesPrioritizedPayload>;
+export type NotesStatus = EventEnvelope<"notes_status", NotesStatusPayload>;
 export type CardCreated = EventEnvelope<"card_created", CardCreatedPayload>;
 export type Review = EventEnvelope<"review", ReviewPayload>;
 export type AssetAttached = EventEnvelope<"asset_attached", AssetAttachedPayload>;
@@ -228,6 +240,7 @@ export type AppEvent =
   | NoteDeleted
   | NoteRestored
   | NotesPrioritized
+  | NotesStatus
   | CardCreated
   | Review
   | AssetAttached
