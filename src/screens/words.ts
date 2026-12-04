@@ -6,7 +6,7 @@
 // there, rendered in chunks while scrolling. The Your AI slip on the title
 // line opens its sheet (yourai.ts); a reply pasted there shows here as pencil
 // corrections on the list until Apply or Throw away.
-import { app, errorText, go, hold, page, scroller, subPage } from "../app";
+import { app, errorText, go, hold, page, subPage } from "../app";
 import type { Note } from "../domain/collection";
 import type { EntityId } from "../domain/ids";
 import { labelPile, pileLabel } from "../domain/labels";
@@ -242,17 +242,15 @@ export function words(): void {
     renderInfo();
   }
 
-  // Load more rows well before the end comes into view (of what scrolls: once the screen is shown).
-  const watchMore = () => {
-    const io = new IntersectionObserver(
-      (es) => {
-        if (!more.isConnected) io.disconnect();
-        else if (es.some((e) => e.isIntersecting)) grow();
-      },
-      { root: scroller(), rootMargin: "800px" },
-    );
-    io.observe(more);
-  };
+  // Load more rows well before the end comes into view.
+  const io = new IntersectionObserver(
+    (es) => {
+      if (!more.isConnected) io.disconnect();
+      else if (es.some((e) => e.isIntersecting)) grow();
+    },
+    { rootMargin: "800px" },
+  );
+  io.observe(more);
 
   q.addEventListener("input", rebuild);
   const empty = col.liveNotes().length
@@ -305,7 +303,6 @@ export function words(): void {
   const openSticker = labelId === undefined ? undefined : col.liveLabel(labelId);
   if (openSticker) paint(list, openSticker);
   page("words", titleLine(), empty ? null : chips, empty ?? tools, empty ? null : info, list);
-  watchMore();
   remindBackup();
   app.root.appendChild(actions);
   if (labelId !== undefined && takeEditNext()) setMode("edit");
