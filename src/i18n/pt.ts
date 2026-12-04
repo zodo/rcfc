@@ -192,7 +192,7 @@ const locale: Locale = {
     "or pick a file": "ou escolher um arquivo",
     Copy: "Copiar",
     "Address copied": "Endereço copiado",
-    "Copy the guide and your key into your chat. Any other AI that can call web addresses takes them too.": "Copie o guia e sua chave no seu chat. Qualquer outra IA que consiga chamar endereços web também aceita.",
+    "Copy the guide and your key into your dot. Any other AI that can call web addresses takes them too.": "Copie o guia e sua chave no seu dot. Qualquer outra IA que consiga chamar endereços web também aceita.",
     "Your key lets the AI read and change your words.": "Sua chave deixa a IA ler e mudar suas palavras.",
     "New key": "Nova chave",
     "Copied, with your key": "Copiado, com sua chave",

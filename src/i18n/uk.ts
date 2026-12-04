@@ -196,7 +196,7 @@ const locale: Locale = {
     "or pick a file": "або вибрати файл",
     Copy: "Скопіювати",
     "Address copied": "Адресу скопійовано",
-    "Copy the guide and your key into your chat. Any other AI that can call web addresses takes them too.": "Скопіюйте в чат інструкцію і ваш ключ. Підійде й будь-який інший ШІ, який уміє звертатися до вебадрес.",
+    "Copy the guide and your key into your dot. Any other AI that can call web addresses takes them too.": "Скопіюйте інструкцію і ваш ключ у свій dot. Підійде й будь-який інший ШІ, який уміє звертатися до вебадрес.",
     "Your key lets the AI read and change your words.": "Ваш ключ дає ШІ читати й змінювати ваші слова.",
     "New key": "Новий ключ",
     "Copied, with your key": "Скопійовано, з вашим ключем",

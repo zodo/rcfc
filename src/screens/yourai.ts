@@ -212,7 +212,7 @@ export function yourAi(): void {
         syncOn()
           ? section(
               "ChatGPT",
-              h("p", { class: "muted small" }, t("Copy the guide and your key into your chat. Any other AI that can call web addresses takes them too.")),
+              h("p", { class: "muted small" }, t("Copy the guide and your key into your dot. Any other AI that can call web addresses takes them too.")),
               h("div", { class: "ya-addr" }, h("code", {}, guide), copyGuideButton),
               h("p", { class: "muted small" }, t("Your key lets the AI read and change your words."), " ", h("button", { class: "link small", type: "button", onclick: () => void copyGuide(true) }, t("New key"))),
             )

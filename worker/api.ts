@@ -1,6 +1,6 @@
 // The words API: the Claude connector's tools (worker/tools.ts) as plain HTTP,
-// for any other AI that can call a web API (a ChatGPT GPT's Actions, an agent
-// with curl). /llms.txt tells an LLM how to use it; /api/v1/openapi.json is the
+// for any other AI that can call a web API (ChatGPT's dot, a GPT's Actions, an
+// agent with curl). /llms.txt tells an LLM how to use it; /api/v1/openapi.json is the
 // same for ChatGPT's Actions. Who the user is comes from a key (Authorization:
 // Bearer rcfc_…), one per account, which the app gets from /api/v1/key with
 // its sync code and can replace (the old one stops working).
