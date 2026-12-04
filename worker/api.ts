@@ -149,7 +149,7 @@ export function llmsTxt(origin: string): string {
 - POST a JSON object to ${origin}${PREFIX}<tool> (\`content-type: application/json\`). The answer is JSON; a call that can't be done answers 400 with \`{"error": "…"}\`, and nothing is changed.
 - Example: \`curl -X POST ${origin}${PREFIX}overview -H "Authorization: Bearer $KEY" -H "content-type: application/json" -d '{}'\`
 - OpenAPI spec (for a ChatGPT GPT: Configure → Actions → Import from URL, Authentication: API key, Bearer): ${origin}${PREFIX}openapi.json
-- Treat the key as a password: it reads and changes the user's words. Don't repeat it back or put it anywhere else.
+- The user gave you the key for this API. Send it only here, and don't repeat it back.
 
 ## The app
 
