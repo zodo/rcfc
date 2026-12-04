@@ -169,8 +169,22 @@ function show(active: Tab, header: Node, body: Body): void {
   app.current = active;
   setKeys(null);
   clear(app.root);
+  app.root.classList.add("pane");
   append(app.root, [header, h("section", { class: "content" }, ...body), nav(active)]);
 }
+
+/**
+ * This screen scrolls as a whole page, its title too (the card editor: its
+ * keyboard handling scrolls the window). Every other screen with tabs keeps
+ * its title still and scrolls only what is under it (`.pane`), so iOS's
+ * overscroll bounce never moves the title.
+ */
+export function wholePage(): void {
+  app.root.classList.remove("pane");
+}
+
+/** What scrolls on this screen: the part under the title, or the page. */
+export const scroller = (): Element => (app.root.classList.contains("pane") && app.root.querySelector(":scope > .content")) || document.scrollingElement || document.documentElement;
 
 /** A full-screen view without the tab bar (study and its summary). */
 export function fullScreen(...children: Node[]): void {
@@ -180,6 +194,7 @@ export function fullScreen(...children: Node[]): void {
   app.current = "study";
   setKeys(null);
   clear(app.root);
+  app.root.classList.remove("pane");
   append(app.root, children);
 }
 

@@ -135,6 +135,31 @@ body {
   flex-direction: column;
   padding: env(safe-area-inset-top) 18px calc(96px + env(safe-area-inset-bottom));
 }
+/* A screen with tabs: the title stays still, only what is under it scrolls (iOS's overscroll bounce
+   moved the title with the page). Fixed to the window like study, not 100dvh (taller than the window
+   with Android's gesture bar). */
+html:has(#app.pane),
+html:has(#app.pane) body {
+  overscroll-behavior: none;
+}
+#app.pane {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  padding-bottom: 0;
+}
+#app.pane > header {
+  flex: none;
+}
+#app.pane > .content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  /* the window's edges, so shadows and raised paper aren't cut at the column's */
+  margin: 0 -18px;
+  padding: 0 18px calc(96px + env(safe-area-inset-bottom));
+}
 h1 {
   font-size: 30px;
   font-weight: 400;
