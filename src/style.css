@@ -3224,7 +3224,10 @@ html.sum-zoom body {
   display: flex;
   justify-content: flex-end;
 }
-.ya-part:last-child {
+.ya-conns {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding-top: 12px;
   border-top: 1.5px dashed rgb(var(--shadow) / 0.14);
 }

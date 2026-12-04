@@ -16,7 +16,7 @@
   "assets": {
     "not_found_handling": "single-page-application",
     // The Claude connector (worker/oauth.ts, worker/mcp.ts) lives at /mcp, /oauth/* and OAuth discovery.
-    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/oauth-*", "/.well-known/openid-configuration"]
+    "run_worker_first": ["/api/*", "/llms.txt", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/oauth-*", "/.well-known/openid-configuration"]
   },
   "vars": { "APP_ENV": "dev", "PICTURE_NEURONS_PER_DAY": "9000", "AZURE_SPEECH_REGION": "francecentral", "TTS_CHARS_PER_MONTH": "100000" },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },

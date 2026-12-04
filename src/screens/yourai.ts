@@ -1,9 +1,11 @@
 // Your AI (docs/design.md "Your AI"): the user's own chat (ChatGPT, Claude,
 // Gemini…) adds words and changes them. The slip on the Words title line opens
 // a sheet: Copy prompt (to add words), Share my words (to change them: a CSV
-// file with the prompt inside), a box for the reply, and the Claude connector.
+// file with the prompt inside), a box for the reply, the Claude connector, and
+// the words API for other AIs (worker/api.ts: /llms.txt and a key).
 // A reply becomes a proposal that Words shows as pencil corrections on the
 // list (`proposal`, `previewRows`) until Apply or Throw away.
+import { apiFetch } from "../api";
 import { app, back, go, requestPersistence, subPage } from "../app";
 import type { NoteDeleted } from "../domain/events";
 import type { EntityId } from "../domain/ids";
@@ -173,6 +175,21 @@ export function yourAi(): void {
     if (await copyText(address)) toast(t("Address copied"));
   });
 
+  // Other AIs: the guide's address and the account's key, copied as one message to paste into the chat.
+  const guide = `${location.origin}/llms.txt`;
+  const copyGuide = async (fresh: boolean) => {
+    try {
+      const res = await apiFetch("/api/v1/key", { method: fresh ? "POST" : "GET", headers: { "x-user-code": app.sync.code } });
+      if (!res.ok) throw new Error(String(res.status));
+      const { key } = (await res.json()) as { key: string };
+      const text = `My flashcards app rcfc has an API for my words. How to use it: ${guide}\nMy key: ${key}`;
+      if (await copyText(text)) toast(fresh ? t("New key copied. The old one no longer works.") : t("Copied, with your key"));
+    } catch {
+      toast(t("Can't get your key now. Try again online."));
+    }
+  };
+  const copyGuideButton = h("button", { class: "secondary", type: "button", onclick: () => void copyGuide(false) }, t("Copy"));
+
   const section = (title: string, ...body: (Node | null)[]) => h("section", { class: "ya-part" }, h("h3", {}, title), ...body);
   subPage(
     "words",
@@ -183,14 +200,24 @@ export function yourAi(): void {
       section(t("Add words"), h("p", { class: "muted small" }, t("From another app, a list or a topic.")), h("div", { class: "ya-act" }, copy, copied)),
       section(t("Change your words"), h("p", { class: "muted small" }, t("Translate, fix, sort into stickers, check.")), h("div", { class: "ya-act" }, share, shareNote), save && h("div", { class: "ya-pick" }, save)),
       section(t("Its reply"), paste, h("div", { class: "ya-pick" }, pick), said, input),
-      syncOn()
-        ? section(
-            "Claude",
-            h("p", { class: "muted small" }, t("Connect it once and ask without copying. In Claude: Settings → Connectors → Add custom connector, then paste:")),
-            h("div", { class: "ya-addr" }, h("code", {}, address), copyAddress),
-            h("p", { class: "muted small" }, t("If Claude's approval page doesn't find your words, paste the link from Settings → Copy link.")),
-          )
-        : section("Claude", h("p", { class: "muted small" }, t("Claude works on the copy of your words on the server. It needs Sync & backup in Settings → Online."))),
+      h("div", { class: "ya-conns" },
+        syncOn()
+          ? section(
+              "Claude",
+              h("p", { class: "muted small" }, t("Connect it once and ask without copying. In Claude: Settings → Connectors → Add custom connector, then paste:")),
+              h("div", { class: "ya-addr" }, h("code", {}, address), copyAddress),
+              h("p", { class: "muted small" }, t("If Claude's approval page doesn't find your words, paste the link from Settings → Copy link.")),
+            )
+          : section("Claude", h("p", { class: "muted small" }, t("Claude works on the copy of your words on the server. It needs Sync & backup in Settings → Online."))),
+        syncOn()
+          ? section(
+              t("Other AIs"),
+              h("p", { class: "muted small" }, t("An AI that can call web addresses (a ChatGPT GPT, an agent) works on your words too. Copy this into it:")),
+              h("div", { class: "ya-addr" }, h("code", {}, guide), copyGuideButton),
+              h("p", { class: "muted small" }, t("The key in it lets the AI read and change your words."), " ", h("button", { class: "link small", type: "button", onclick: () => void copyGuide(true) }, t("New key"))),
+            )
+          : null,
+      ),
     ),
   );
 }

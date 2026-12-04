@@ -116,6 +116,7 @@ export async function isClosed(db: SqlDb, code: string): Promise<boolean> {
 async function close(db: SqlDb, code: string): Promise<Response> {
   await db.batch([
     db.prepare("DELETE FROM events WHERE user_code = ?").bind(code),
+    db.prepare("DELETE FROM api_keys WHERE user_code = ?").bind(code),
     db.prepare("INSERT OR IGNORE INTO closed_codes (user_code, closed_at) VALUES (?, ?)").bind(code, Date.now()),
   ]);
   return json({ deleted: true });

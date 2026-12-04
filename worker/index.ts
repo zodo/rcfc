@@ -1,6 +1,7 @@
 // API Worker. Static assets (the PWA) are served by the assets binding; only
-// /api/* and the Claude connector's paths (/mcp, /oauth/*, OAuth discovery)
-// reach this code (see run_worker_first in wrangler.jsonc).
+// /api/*, /llms.txt and the Claude connector's paths (/mcp, /oauth/*, OAuth
+// discovery) reach this code (see run_worker_first in wrangler.jsonc).
+import { handleApi } from "./api";
 import { preflight, withCors } from "./cors";
 import { handleFill } from "./fill";
 import { handleOAuth } from "./oauth";
@@ -43,6 +44,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (oauth) return oauth;
   const budget = Number(env.PICTURE_NEURONS_PER_DAY) || undefined;
   return (
+    (await handleApi(request, env.DB, env.PUBLIC_ORIGIN)) ??
     (await handleSync(request, env.DB)) ??
     (await handlePictures(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_PICTURE_DELAY_MS?: string }).DEV_PICTURE_DELAY_MS ?? 900) : 0 })) ??
     (await handleFill(request, { DB: env.DB, MEDIA: env.MEDIA, AI: env.AI as AiRunner | undefined, budget, production: env.APP_ENV === "production", devDelay: env.APP_ENV === "dev" ? Number((env as { DEV_FILL_DELAY_MS?: string }).DEV_FILL_DELAY_MS ?? 900) : 0 })) ??
