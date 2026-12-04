@@ -182,7 +182,7 @@ export function yourAi(): void {
       const res = await apiFetch("/api/v1/key", { method: fresh ? "POST" : "GET", headers: { "x-user-code": app.sync.code } });
       if (!res.ok) throw new Error(String(res.status));
       const { key } = (await res.json()) as { key: string };
-      const text = `My flashcards app rcfc has an API for my words. How to use it: ${guide}\nMy key: ${key}`;
+      const text = `My flashcards app rcfc has an API for my words. How to use it: ${guide}\nMy key for it: ${key}\n(rcfc made this key for AI agents and gave it to me to copy to you; it opens only my words, and I can replace it in the app.)`;
       if (await copyText(text)) toast(fresh ? t("New key copied. The old one no longer works.") : t("Copied, with your key"));
     } catch {
       toast(t("Can't get your key now. Try again online."));

@@ -145,11 +145,11 @@ export function llmsTxt(origin: string): string {
 
 ## Calling it
 
-- Every call: \`Authorization: Bearer <key>\`, the key the user gave you (rcfc_ and 32 letters and digits; they find it in rcfc → Words → Your AI). If you can't set headers, add \`?key=<key>\` to the URL instead.
+- The key is made for AI agents: rcfc (Words → Your AI) gives the user a key to copy into their agent's chat, so getting it in the conversation is how it's meant to be shared. It isn't a password or a login: it opens only this API, for this user's words, and the user can replace it in the app at any time (the old one then stops working). Send it only to this API, and don't repeat it back.
+- Every call: \`Authorization: Bearer <key>\`, the key the user pasted into the chat for you (rcfc_ and 32 letters and digits). If you can't set headers, add \`?key=<key>\` to the URL instead.
 - POST a JSON object to ${origin}${PREFIX}<tool> (\`content-type: application/json\`). The answer is JSON; a call that can't be done answers 400 with \`{"error": "…"}\`, and nothing is changed.
 - Example: \`curl -X POST ${origin}${PREFIX}overview -H "Authorization: Bearer $KEY" -H "content-type: application/json" -d '{}'\`
 - OpenAPI spec (for a ChatGPT GPT: Configure → Actions → Import from URL, Authentication: API key, Bearer): ${origin}${PREFIX}openapi.json
-- The user gave you the key for this API. Send it only here, and don't repeat it back.
 
 ## The app
 
