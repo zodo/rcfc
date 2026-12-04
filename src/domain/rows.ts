@@ -25,6 +25,11 @@ export function studyDay(tsMs: number, tzOffsetMin: number, rolloverHour: number
   return Math.floor((Math.floor(tsMs / 1000) + tzOffsetMin * 60 - rolloverHour * 3600) / DAY);
 }
 
+/** The last moment (ms) of the study day `tsMs` falls in: just before the next rollover. */
+export function studyDayEnd(tsMs: number, tzOffsetMin: number, rolloverHour: number): number {
+  return ((studyDay(tsMs, tzOffsetMin, rolloverHour) + 1) * DAY - tzOffsetMin * 60 + rolloverHour * 3600) * 1000 - 1;
+}
+
 /** Minutes east of UTC right now on this device. */
 export function localTzOffsetMin(at: Date = new Date()): number {
   return -at.getTimezoneOffset();

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { Collection, EventFactory } from "../src/domain/collection";
 import type { AppEvent, LabelColored, LabelCreated, LabelDeleted, LabelRenamed, NotesLabeled } from "../src/domain/events";
 import { LABEL_COLORS, labelColor, labelIdFor, labelName, labelPile, nameKey } from "../src/domain/labels";
-import { MORE as MORE_N, pileSize } from "../src/domain/piles";
+import { MORE as MORE_N } from "../src/domain/piles";
 import { StudySession } from "../src/session";
 import { Clock, DAY, Device } from "./support/harness";
 

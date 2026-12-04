@@ -274,8 +274,8 @@ Nov 24, 2026. Agreed and built, in the order of the plan at the end of this sect
 
 **Piles**
 
-1. Every day (at the rollover hour, 4:00) each pile is dealt its size.
-2. A pile fixes how many cards, not which. A card is chosen when it is drawn: the one in the pile's words that needs the user most right then.
+1. Every day a language's pile is dealt once, when first opened: every card that falls below target recall before the day ends (4:00), at most 30 (weakest first), plus new words within the day's limit (10). Done is done (Dec 4, 2026): cards turning due later in the day, as time passes or as answers move the model, wait for tomorrow's deal, so a day is one pile with nothing left over. Before, a pile was dealt "its size" from the cards due at that moment, and more kept turning due through the day, offered as "+1", "+6" at the finish. Words added that day join the pile as new words, even after it was finished.
+2. A pile fixes how many due cards, not which. A card is chosen when it is drawn: the one in the pile's words that needs the user most right then.
 3. A card that has been seen stays fixed: the face-up top card, the card peeked under it while throwing, and cards answered Again. Deeper cards show only an edge, so only their colour is fixed: the card drawn into that spot lies the same side up (the neediest card of that colour), unless no card of that colour is left. Again tucks the card under its pile, same face up, and it stays there past the rollover, on top of the next deal.
 4. Got it or Easy puts the card in the done tray for the day, in every pile.
 
@@ -283,15 +283,15 @@ What "needs the user most" means:
 
 | Pile | Cards it draws |
 | --- | --- |
-| Language | Words below target recall now, weakest first; then new words, only into space left after due words, at most 10 a day per studied language |
+| Language | Words below target recall by the day's end, weakest first, at most 30; then new words, at most 10 a day per studied language |
 | Sticker | Outside the schedule (Dec 3, 2026: the language's pile is the schedule; a sticker is for going over its words): every word of the sticker, any language, one card each, both sides. Words not touched today lie on top, hardest first, the harder side up (a side never seen is the hardest). Got it turns the card over under the pile while its other side is still to go; Again puts it under as it lies; got right both ways, it is done and lies crosswise. New words too, never counted toward a language's 10. On the table a bundle, held by its sticker as a band. No size and no "more". Before, a sticker pile was dealt like a language's and shared its words and new-word limit, so studying one moved the other's counts. |
 
 - One side of a word a day in a language's pile: a face is not drawn on a day its twin was answered, in any pile (Dec 3, 2026; before, an hour). Its answer was this side's, so it would be a free point and teach the model a false strength. The other side comes on a later day.
 - No two piles show the same word on top, unless the word is all a pile has left. If a pile's top card gets done in another pile, the next card comes up.
 - A card answered Again lies under that pile. Its language's pile draws it too when it is due: that pile is the schedule.
-- "10 more" (a handful in study, or from the spot) raises the new-word limit of a language's pile by what it deals.
-- Size: starts at 20; +5 for the next deal when the user took "10 more" that day, however many times ("All N" is a one-off and doesn't count); -5 when a pile was left unfinished at the rollover; between 10 and 50.
-- When a pile is empty, study shows its finish with today's cards crosswise and a handful of 10 more (from the same words); its spot on the table opens the same finish.
+- "10 more" (a handful in study, or from the spot) is new words only: it raises the new-word limit of a language's pile by what it deals, and shows only while there are new words left.
+- No size of its own any more (Dec 4, 2026): due cards are capped at 30, so after a break the backlog takes a few days, oldest due first the next day. Before, the size started at 20 and moved +5 / -5 with "more" and unfinished days, between 10 and 50.
+- When a pile is empty, study shows its finish with today's cards crosswise, and "+10" while there are new words left; its spot on the table opens the same finish.
 - Words marked known in the list need no rule: "I know" answers both faces Easy, so they no longer need the user and are not drawn until the model finds them due, far out. (Marking only the face the user had seen left the other one unseen: drawn as a new card, first among new words and not counted against the limit, so a batch of known words filled the piles.) The daily new-word limit leaves out only words marked known (Easy outside any pile); a new card answered Easy in study counts like any other, so Easy answers can't let new cards in without end. Words marked on one face before this are repaired once per device, after a sync (so another device's repair arrives first): their unseen face is answered Easy.
 
 **Words screen**

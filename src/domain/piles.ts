@@ -1,9 +1,13 @@
 // Piles (docs/design.md, "Piles, labels and languages"). Like real cards dealt
 // on a table:
 //
-// 1. Every study day each pile is dealt its size (`pile_dealt` events).
-// 2. A pile fixes how many cards, not which: a card is chosen when drawn, the
-//    one in the pile's words that needs the user most right then.
+// 1. Every study day a language's pile is dealt once (`pile_dealt` events):
+//    every card falling below the target recall before the day ends (the
+//    predictions are for the day's end), at most DUE_MAX, plus new words
+//    within the day's limit. Done is done: cards turning due later wait for
+//    tomorrow; words added today join, as new words.
+// 2. The deal fixes how many due cards, not which: a card is chosen when
+//    drawn, the one in the pile's words that needs the user most right then.
 // 3. A seen card stays fixed. Again tucks it under its pile (it waits there,
 //    past the rollover too, until answered right); the top card and the one
 //    peeked under it are fixed by the session (src/session.ts).
@@ -21,12 +25,9 @@ import { newQueue, type DayClock } from "./newcards";
 import { studyDay } from "./rows";
 import { TARGET_RECALL } from "./scheduler";
 
-/** A pile's size before it has history, and how it learns: +STEP after "more", -STEP when left unfinished. */
-export const PILE_START = 20;
-export const PILE_STEP = 5;
-export const PILE_MIN = 10;
-export const PILE_MAX = 50;
-/** Cards "more" deals. */
+/** At most this many due cards a day in a language's pile (after a break the backlog takes a few days). */
+export const DUE_MAX = 30;
+/** New words "more" deals once the day's are done. */
 export const MORE = 10;
 
 /** The pile of every word in one studied language, whatever its translations are in. */
@@ -38,7 +39,7 @@ export type DrawKind = "again" | "due" | "new";
 export interface Draw {
   card: EntityId;
   kind: DrawKind;
-  /** P(recall) now, for reviewed cards. */
+  /** P(recall) at the end of the study day, for reviewed cards. */
   p?: number;
 }
 
@@ -61,27 +62,6 @@ function doneFromPile(col: Collection, pile: string, rolloverHour: number, since
   return out;
 }
 
-/**
- * Today's size: replays the pile's past days. Starts at PILE_START; a day with
- * "more" grows it, a day that ended with cards left shrinks it. Days the pile
- * was not dealt change nothing.
- */
-export function pileSize(col: Collection, pile: string, clock: DayClock): number {
-  const t = today(clock);
-  const days = [...(col.deals.get(pile)?.entries() ?? [])].filter(([d]) => d < t).sort((a, b) => a[0] - b[0]);
-  if (!days.length) return PILE_START;
-  const done = doneFromPile(col, pile, clock.rolloverHour, days[0][0]);
-  let size = PILE_START;
-  for (const [day, { deal, more, all, closed }] of days) {
-    const asked = more - all; // "10 more"; "All N" is a one-off
-    const ranOut = closed !== undefined && closed.more === more; // finished, with fewer cards than dealt
-    const unfinished = !ranOut && (done.get(day)?.size ?? 0) < deal + asked;
-    size += (asked > 0 ? PILE_STEP : 0) - (unfinished ? PILE_STEP : 0);
-    size = Math.max(PILE_MIN, Math.min(PILE_MAX, size));
-  }
-  return size;
-}
-
 export interface PileInput {
   col: Collection;
   pile: string;
@@ -90,7 +70,7 @@ export interface PileInput {
   /** Current P(recall) of reviewed cards. */
   preds: ReadonlyMap<EntityId, number>;
   clock: DayClock;
-  /** Today's size (pileSize). */
+  /** At most this many due cards today (DUE_MAX; a sticker's pile has none). */
   size: number;
   /** New words allowed today per studied language, "more" included (Infinity = no limit). */
   newLimit: (lang: string) => number;
@@ -113,10 +93,8 @@ export interface PileInput {
 /** A pile as it lies on the table today. */
 export class PileView {
   readonly today: number;
-  /** Dealt today (deal + more); 0 = not dealt yet. */
-  readonly dealt: number;
-  /** Dealt today by "more". */
-  readonly more: number;
+  /** Whether today's deal is recorded. */
+  readonly dealt: boolean;
   /** Cards answered right from this pile today. */
   readonly completed: Set<EntityId>;
   /** Under the pile since an earlier day (on top of today's deal), oldest first. */
@@ -124,7 +102,7 @@ export class PileView {
   /** Tucked under the pile today, oldest first. */
   readonly againToday: EntityId[] = [];
   private readonly waiting = new Set<EntityId>();
-  /** Today's slots once the pile ran out (`pile_dealt.closed`), "more" since included. */
+  /** Today's due cards: dealt, or held when the pile ran out (`pile_dealt.closed`). */
   private readonly slots?: number;
   private readonly doneToday = new Set<EntityId>();
   /** The pile's words, without cards tucked under other piles. */
@@ -137,9 +115,8 @@ export class PileView {
     this.source = i.skip ? i.source.filter((c) => !i.skip!(c)) : i.source;
     this.today = today(clock);
     const d = col.deals.get(pile)?.get(this.today);
-    this.dealt = d ? d.deal + d.more : 0;
-    this.more = d?.more ?? 0;
-    if (d?.closed) this.slots = d.closed.n + (d.more - d.closed.more);
+    this.dealt = !!d;
+    if (d) this.slots = d.closed ? d.closed.n : d.deal;
     this.completed = doneFromPile(col, pile, clock.rolloverHour, this.today).get(this.today) ?? new Set();
     const tucked: Card[] = [];
     for (const c of i.wide ? [] : this.source) {
@@ -159,43 +136,51 @@ export class PileView {
   }
 
   /**
-   * Ran out with slots unused: what `pile_dealt.closed` records (how many it
-   * held), or undefined when it was drawn to the end of its deal, or already closed.
+   * Ran out with due slots unused (cards moved out of due): what
+   * `pile_dealt.closed` records, the due cards it held, so cards turning due
+   * later don't open it again today. Undefined when there is nothing to record.
    */
   closing(): number | undefined {
-    if (this.i.wide || !this.dealt || this.freshSlots === 0) return undefined;
-    return this.completed.size + this.waitingOpen;
+    if (this.i.wide || !this.dealt || this.dueSlots() === 0) return undefined;
+    return this.dueUsed();
   }
 
-  /** Waiting cards that hold one of today's slots (not answered right from it today). */
-  private get waitingOpen(): number {
+  /** A card first seen today: a new word, which takes no due slot. */
+  private newToday(id: EntityId): boolean {
+    const ts = this.i.col.cards.get(id)?.first_review_ts;
+    return ts !== undefined && this.dayOf(ts) === this.today;
+  }
+
+  /** Due slots taken: cards answered right from the pile today, and waiting ones not yet, new words left out. */
+  private dueUsed(): number {
     let n = 0;
-    for (const id of this.waiting) if (!this.completed.has(id)) n++;
+    for (const id of this.completed) if (!this.newToday(id)) n++;
+    for (const id of this.waiting) if (!this.completed.has(id) && !this.newToday(id)) n++;
     return n;
   }
 
-  /**
-   * Slots today's deal still has for cards chosen when drawn. Before the deal
-   * is recorded (the table shows the pile before anyone studies it), the deal
-   * it would get.
-   */
-  private get freshSlots(): number {
-    this.preview ??= this.slots ?? (this.dealt || this.dealSize());
-    return Math.max(0, this.preview - this.completed.size - this.waitingOpen);
+  /** Due slots left for cards chosen when drawn. Before the deal is recorded (the table shows the pile first), the deal it would get. */
+  private dueSlots(): number {
+    this.preview ??= this.slots ?? this.dueDeal();
+    return Math.max(0, this.preview - this.dueUsed());
   }
   private preview?: number;
 
-  /** Cards left in the pile (the visible top card included). Before today's deal: what a deal would give. */
+  /** Cards left in the pile (the visible top card included). */
   left(): number {
     if (this.i.wide) return this.wideOrder().length;
-    if (!this.dealt) return this.dealSize();
-    return Math.min(this.freshSlots, this.available()) + this.waiting.size;
+    return Math.min(this.dueSlots(), this.dueAvailable()) + this.newAvailable() + this.waiting.size;
   }
 
-  /** What dealing now would put in the pile: waiting cards plus cards to draw, up to the size. */
+  /** Due cards dealing now would give: waiting ones and those falling due today, up to DUE_MAX. */
+  dueDeal(): number {
+    return Math.min(this.i.size, this.waiting.size + this.dueAvailable());
+  }
+
+  /** Whether dealing now would put anything in the pile. */
   dealSize(): number {
     if (this.i.wide) return this.wideOrder().length;
-    return Math.min(this.i.size, this.waiting.size + this.available());
+    return this.dueDeal() + this.newAvailable();
   }
 
   private dueCards(): { card: Card; p: number }[] {
@@ -261,13 +246,15 @@ export class PileView {
     return c ? this.draw(c.id, c.reviews > 0 ? "due" : "new") : null;
   }
 
-  /** Cards that could be drawn into the pile now: due ones, then new words, one side of a word a day; wide, every word left. */
-  available(): number {
-    if (this.i.wide) return this.wideOrder().length;
-    let n = 0;
-    for (const d of this.dueCards()) if (!this.twinToday(d.card)) n++;
-    for (const c of this.newCards()) if (!this.twinToday(c)) n++;
-    return n;
+  /** Due cards that could be drawn now, one side of a word a day. */
+  private dueAvailable(): number {
+    return this.dueCards().filter((d) => !this.twinToday(d.card)).length;
+  }
+
+  /** New words that could be drawn now, within the day's limit, one side of a word a day. */
+  newAvailable(): number {
+    if (this.i.wide) return 0;
+    return this.newCards().filter((c) => !this.twinToday(c)).length;
   }
 
   /** Whether the word's other side was answered today (in any pile): its answer was this side's. */
@@ -297,14 +284,17 @@ export class PileView {
     const ok = (id: EntityId) => !vis.has(id) && fits(this.i.col.cards.get(id)!);
     const carried = this.carried.find(ok);
     if (carried !== undefined) return this.draw(carried, "again");
-    const visibleFresh = visible.filter((id) => !this.waiting.has(id)).length;
-    if (this.freshSlots - visibleFresh > 0) {
+    // Cards on screen already chosen: due ones take due slots, new ones the day's new words.
+    const fresh = visible.filter((id) => !this.waiting.has(id)).map((id) => this.i.col.cards.get(id)!);
+    const dueRoom = this.dueSlots() - fresh.filter((c) => c.reviews > 0).length > 0;
+    const newRoom = this.newAvailable() - fresh.filter((c) => c.reviews === 0).length > 0;
+    if (dueRoom || newRoom) {
       const notes = new Set(visible.map((id) => this.i.col.cards.get(id)?.note_id));
       const avoid = this.i.avoid;
       // Words on top of other piles only when nothing else is left.
       for (const spare of avoid?.size ? [true, false] : [false]) {
         const free = (c: Card) => !vis.has(c.id) && !notes.has(c.note_id) && fits(c) && !(spare && avoid!.has(c.note_id));
-        const chosen = this.choose(free);
+        const chosen = this.choose(free, dueRoom, newRoom);
         if (chosen) return chosen;
       }
     }
@@ -313,10 +303,10 @@ export class PileView {
   }
 
   /** A card chosen now: due ones weakest first, then new words, never a side whose other side was answered today. */
-  private choose(free: (c: Card) => boolean): Draw | null {
-    const due = this.dueCards().find((d) => free(d.card) && !this.twinToday(d.card));
+  private choose(free: (c: Card) => boolean, dueRoom: boolean, newRoom: boolean): Draw | null {
+    const due = dueRoom && this.dueCards().find((d) => free(d.card) && !this.twinToday(d.card));
     if (due) return { card: due.card.id, kind: "due", p: due.p };
-    const fresh = this.newCards().find((c) => free(c) && !this.twinToday(c));
+    const fresh = newRoom && this.newCards().find((c) => free(c) && !this.twinToday(c));
     return fresh ? { card: fresh.id, kind: "new" } : null;
   }
 

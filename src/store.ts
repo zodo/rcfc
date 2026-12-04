@@ -10,7 +10,7 @@ import { freshColor, labelIdFor, labelName } from "./domain/labels";
 import type { EntityId } from "./domain/ids";
 import { importEvents, mergeEdits, mergeOf, type ExistingRow, type ReadyRow, type WordChange } from "./import/anything";
 import { halfKnownFaces, knownCards, newQueue, unknownPlan, unseenCards, type DayClock, type Scope } from "./domain/newcards";
-import { RowBuilder, ROWS_VERSION, ROW_WIDTH, localTzOffsetMin } from "./domain/rows";
+import { RowBuilder, ROWS_VERSION, ROW_WIDTH, localTzOffsetMin, studyDayEnd } from "./domain/rows";
 import { needsReplay } from "./domain/sync";
 import { Engine, type EngineApi } from "./engine/client";
 import type { InitResult } from "./engine/protocol";
@@ -230,10 +230,14 @@ export class Store {
     return p;
   }
 
-  /** Re-predict P(recall) now for the given (reviewed) cards. */
+  /**
+   * Re-predict P(recall) for the given (reviewed) cards at the end of today's
+   * study day (just before the rollover): a pile deals every card that falls
+   * below the target today, at once, so none turns due later in the day.
+   */
   async predict(cards: Card[]): Promise<void> {
     const now = this.now();
-    const ps = await this.predictAt(cards, now);
+    const ps = await this.predictAt(cards, studyDayEnd(now, this.tz(), this.preset().day_rollover_hour));
     for (const [id, p] of ps) {
       this.preds.set(id, p);
       this.predAt.set(id, now);

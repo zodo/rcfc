@@ -7,7 +7,7 @@ import type { PileDealt, ReviewPayload } from "./domain/events";
 import { liesAs, type Lie } from "./domain/cloze";
 import type { EntityId } from "./domain/ids";
 import { pileLabel } from "./domain/labels";
-import { languagePile, MORE, pileSize, PileView, type Draw } from "./domain/piles";
+import { DUE_MAX, languagePile, MORE, PileView, type Draw } from "./domain/piles";
 import { studyDay } from "./domain/rows";
 import type { Store } from "./store";
 
@@ -46,7 +46,6 @@ export class StudySession {
   /** Cards answered this sitting, in order of first answer: "Again, these N". */
   readonly sitting: EntityId[] = [];
   private recent: EntityId[] = [];
-  private size = 0;
   private screen: OnScreen;
 
   constructor(
@@ -97,7 +96,7 @@ export class StudySession {
       source,
       preds: store.predsOf(source),
       clock,
-      size: this.label !== undefined ? Infinity : this.size || pileSize(col, this.pile, clock),
+      size: this.label !== undefined ? Infinity : DUE_MAX,
       newLimit,
       notCounted,
       wide,
@@ -123,7 +122,7 @@ export class StudySession {
   async start(): Promise<void> {
     await this.prepare();
     const v = this.view();
-    if (!v.dealt && v.dealSize() > 0) await this.deal(v.today, v.dealSize(), false);
+    if (!v.dealt && v.dealSize() > 0) await this.deal(v.today, v.dueDeal(), false);
   }
 
   /**
@@ -136,7 +135,7 @@ export class StudySession {
     if (!this.predicted()) return false;
     this.settle();
     const v = this.view();
-    if (!v.dealt && v.dealSize() > 0) await this.deal(v.today, v.dealSize(), false);
+    if (!v.dealt && v.dealSize() > 0) await this.deal(v.today, v.dueDeal(), false);
     void this.store.predict(this.source());
     return true;
   }
@@ -153,10 +152,9 @@ export class StudySession {
     return this.source().every((c) => c.reviews === 0 || preds.has(c.id));
   }
 
-  /** The pile from the predictions there are: its size, and the cards on screen checked. */
+  /** The pile from the predictions there are: the cards on screen checked. */
   settle(): void {
     const { store } = this;
-    this.size = pileSize(store.col, this.pile, store.clock());
     const v = this.view();
     // Cards on screen last time: still valid unless deleted or answered right since (e.g. on another device).
     for (const k of ["top", "under"] as const) {
@@ -275,18 +273,21 @@ export class StudySession {
     void store.predict([...hot, ...store.stalest(this.source(), REFRESH)]);
   }
 
-  /** Cards "more" would deal now (0 = nothing left to draw). A sticker pile deals its weakest words, due or not. */
+  /**
+   * New words "more" would deal now, past the day's limit (0 = none left). Only
+   * new words: due cards are all dealt in the morning, and those turning due
+   * later wait for tomorrow. A sticker's pile is all its words.
+   */
   moreCount(): number {
-    if (this.label !== undefined) return 0; // a sticker's pile is all its words
-    return Math.min(MORE, this.view(true).available());
+    if (this.label !== undefined) return 0;
+    return Math.min(MORE, this.view(true).newAvailable());
   }
 
-  /** Deal "more" onto the pile. */
+  /** Deal "more" onto the pile: raises today's new-word limit by what it deals. */
   async more(): Promise<void> {
     this.screen.again = null;
-    const v = this.view(true);
-    const n = Math.min(MORE, v.available());
-    if (n > 0) await this.deal(v.today, n, true);
+    const n = this.moreCount();
+    if (n > 0) await this.deal(this.view().today, n, true);
   }
 
   /** Whether Got it on this card turns it over under the pile instead of putting it crosswise (a sticker's, its other side still to go). */

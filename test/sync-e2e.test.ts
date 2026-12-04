@@ -47,8 +47,8 @@ describe("sync end to end", () => {
     await b.sync.now();
     const sb = new StudySession(b.store, "es");
     await sb.start();
-    // One deal (made on a), two of its six cards done there.
-    expect([...b.store.col.deals.values()].map((m) => [...m.values()])).toEqual([[{ deal: 6, more: 0, all: 0, rounds: 0 }]]);
+    // One deal (made on a; new words only, so no due cards), two of its six cards done there.
+    expect([...b.store.col.deals.values()].map((m) => [...m.values()])).toEqual([[{ deal: 0, more: 0, all: 0, rounds: 0 }]]);
     expect(sb.next()!.left).toBe(4);
   });
 
