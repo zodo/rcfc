@@ -137,11 +137,12 @@ describe("helpers", () => {
       notes: [
         { title: "lo", lines: ["a"] },
         { title: "no sé", lines: ["b"] },
+        { title: "[lo]", lines: ["c"] },
       ],
       examples: { title: "примеры", items: [["No lo sé todavía.", ""], ["No sé nadar.", ""]] as [string, string][] },
     };
     const fit = fitSummary(s, r)!;
-    expect(fit.notes.map((n) => n.title)).toEqual(["lo"]);
+    expect(fit.notes.map((n) => n.title)).toEqual(["lo", "lo"]);
     expect(fit.examples.items.map(([x]) => x)).toEqual(["No lo sé todavía."]);
     expect(fitSummary(s, { ...r, word: "saber" })).toBe(s);
   });

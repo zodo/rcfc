@@ -127,7 +127,9 @@ export function fitSummary(s: Summary | null, r: SummaryRequest): Summary | null
   if (!s || !isCloze(word)) return s;
   const gaps = clozeParts(word).filter((p) => p.blank).map((p) => p.text);
   const gapWords = new Set(gaps.flatMap(wordsIn));
-  const notes = s.notes.filter((n) => wordsIn(n.title).length > 0 && wordsIn(n.title).every((w) => gapWords.has(w)));
+  const notes = s.notes
+    .map((n) => ({ ...n, title: n.title.replace(/[[\]]/g, "").trim() }))
+    .filter((n) => wordsIn(n.title).length > 0 && wordsIn(n.title).every((w) => gapWords.has(w)));
   const items = s.examples.items.filter(([text]) => gaps.some((g) => wordSpans(g, text, r.from).length > 0));
   return { ...s, notes, examples: { title: items.length ? s.examples.title : "", items } };
 }
