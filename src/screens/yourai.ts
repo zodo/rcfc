@@ -175,7 +175,7 @@ export function yourAi(): void {
     if (await copyText(address)) toast(t("Address copied"));
   });
 
-  // Other AIs: the guide's address and the account's key, copied as one message to paste into the chat.
+  // ChatGPT and other AIs: the guide's address and the account's key, copied as one message to paste into the chat.
   const guide = `${location.origin}/llms.txt`;
   const copyGuide = async (fresh: boolean) => {
     try {
@@ -211,8 +211,8 @@ export function yourAi(): void {
           : section("Claude", h("p", { class: "muted small" }, t("Claude works on the copy of your words on the server. It needs Sync & backup in Settings → Online."))),
         syncOn()
           ? section(
-              t("Other AIs"),
-              h("p", { class: "muted small" }, t("An AI that can call web addresses (a ChatGPT GPT, an agent) works on your words too. Copy the guide and your key into your chat:")),
+              "ChatGPT",
+              h("p", { class: "muted small" }, t("Copy the guide and your key into your chat. Any other AI that can call web addresses takes them too.")),
               h("div", { class: "ya-addr" }, h("code", {}, guide), copyGuideButton),
               h("p", { class: "muted small" }, t("Your key lets the AI read and change your words."), " ", h("button", { class: "link small", type: "button", onclick: () => void copyGuide(true) }, t("New key"))),
             )

@@ -810,7 +810,7 @@ async function run(s: Browser, url: string) {
   await s.click(".ya button.primary", "Copy prompt");
   // Headless Chromium may refuse the clipboard: then the prompt is shown to copy by hand.
   await s.until("copied", `document.querySelector(".ya button.primary")?.textContent === "Copied" || document.querySelector(".ya textarea.import-prompt")?.value.includes("id,word,translation")`);
-  log("Your AI: other AIs get the guide's address and a key; the key calls the words API");
+  log("Your AI: ChatGPT gets the guide's address and a key; the key calls the words API");
   await s.js(`document.querySelector(".ya-conns .ya-part:last-child")?.scrollIntoView();`);
   await shot(s, "your-ai-other");
   await s.click(".ya-conns .ya-part:last-child .ya-addr button", "Copy");

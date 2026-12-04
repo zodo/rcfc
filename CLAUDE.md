@@ -148,7 +148,7 @@ Never print, copy or commit credentials. If cf.sh reports "not authenticated", a
 ## Words API notes
 
 - For AIs other than Claude (a ChatGPT GPT's Actions, agents with curl): `worker/api.ts`, the connector's tools (`worker/tools.ts`, one table: MCP registers from it, keep the two in step by editing only it) as `POST /api/v1/<tool>` (read tools also GET with query params), JSON in and out, CORS `*`. `GET /llms.txt` (in `run_worker_first` and the service worker's denylist) is the guide an LLM reads: auth, the connector's instructions, every tool with its JSON schema; `/api/v1/openapi.json` the same for ChatGPT's Actions (operation descriptions cut to 300 chars at a sentence, ChatGPT's limit). Built from the request's `PUBLIC_ORIGIN`.
-- Auth: `Authorization: Bearer rcfc_<32 base32>` or `?key=`; one key per account in D1 `api_keys` (plain, like the sync code it stands for). The app gets it with its sync code from `GET /api/v1/key` (made when none), `POST` replaces it (the old one stops); deleting the server copy drops it. Your AI's "Other AIs" (only with Sync & backup) copies the guide's address and the key as one message for the chat; "New key" replaces and copies it.
+- Auth: `Authorization: Bearer rcfc_<32 base32>` or `?key=`; one key per account in D1 `api_keys` (plain, like the sync code it stands for). The app gets it with its sync code from `GET /api/v1/key` (made when none), `POST` replaces it (the old one stops); deleting the server copy drops it. Your AI's "ChatGPT" section (only with Sync & backup) copies the guide's address and the key as one message for the chat; "New key" replaces and copies it.
 
 ## Rust / Wasm
 
