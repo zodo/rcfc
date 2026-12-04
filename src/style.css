@@ -135,53 +135,10 @@ body {
   flex-direction: column;
   padding: env(safe-area-inset-top) 18px calc(96px + env(safe-area-inset-bottom));
 }
-/* The page itself never bounces (iOS pulled the title and the table's grain down with it) */
+/* The page never bounces: iOS pulled the title and the table's grain down with it */
 html,
 body {
   overscroll-behavior-y: none;
-}
-/* A screen with tabs, where the browser has scroll-driven animations (src/app.ts PANES): only what is
-   under the title scrolls, the title moved up with it one to one, so it scrolls away like part of
-   the page, while a bounce past the top (a scroll position below 0, which the timeline doesn't
-   follow) stretches only the list. Fixed to the window like study, not 100dvh (taller than the window
-   with Android's gesture bar); the scroller is the window's width, so a swipe beside the column scrolls. */
-#app.pane {
-  position: fixed;
-  inset: 0;
-  max-width: none;
-  margin: 0;
-  min-height: 0;
-  padding: 0;
-  timeline-scope: --pane;
-}
-#app.pane > .content {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scroll-timeline: --pane y;
-  padding: var(--head-h, 64px) max(18px, 50% - 262px) calc(96px + env(safe-area-inset-bottom));
-}
-#app.pane > header.top {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 1;
-  padding: env(safe-area-inset-top) max(18px, 50% - 262px) 0;
-  /* a swipe on the title scrolls the list under it; its buttons still take taps */
-  pointer-events: none;
-  animation: pane-head linear both;
-  animation-timeline: --pane;
-  animation-range: 0px var(--head-h, 64px);
-}
-#app.pane > header.top :is(button, a, input, select, label) {
-  pointer-events: auto;
-}
-@keyframes pane-head {
-  to {
-    translate: 0 calc(-1 * var(--head-h, 64px));
-  }
 }
 h1 {
   font-size: 30px;

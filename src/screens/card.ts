@@ -8,7 +8,7 @@
 // places); leaving one not added yet asks first. An edited card is saved when
 // it is left, with Undo on a slip. src/domain/cards.ts turns the draft into
 // events; a picture still drawing then follows the card.
-import { app, back as goBack, go, guardLeaving, hold, keepHoldsNext, sheetOr, subPage, wholePage } from "../app";
+import { app, back as goBack, go, guardLeaving, hold, keepHoldsNext, sheetOr, subPage } from "../app";
 import { addEvents, draftOf, duplicates, MEMO_KNOWN, MEMO_TARGET, PICTURE_DETAILS, saveEvents, undoEvents, type CardDraft, type DraftPicture } from "../domain/cards";
 import { blanksOf, bracketed, carryBlanks, isCloze, tidy, toggleWord, unbracket, wordsOf, type Blank, type Word } from "../domain/cloze";
 import type { Note } from "../domain/collection";
@@ -1001,7 +1001,6 @@ function open(note?: Note, over?: { leave: () => void }): void {
     editing ? null : h("p", { class: "small center ed-ai" }, ...tx("Many words at once, or changes to all of them: {link}", { link: h("button", { class: "link", type: "button", onclick: () => leave(() => go.yourAi()) }, t("use your AI")) })),
   );
 
-  wholePage(); // its keyboard handling (src/ui/fold.ts) scrolls the window
   // The bar stays at the top: Add on a new card, the bin on a saved one.
   const bar = app.root.querySelector<HTMLElement>("header.top")!;
   bar.classList.add("ed-bar");
