@@ -169,8 +169,40 @@ function show(active: Tab, header: Node, body: Body): void {
   app.current = active;
   setKeys(null);
   clear(app.root);
+  app.root.classList.toggle("pane", PANES);
   append(app.root, [header, h("section", { class: "content" }, ...body), nav(active)]);
+  if (PANES) watchHead(header as HTMLElement);
 }
+
+/**
+ * A screen with tabs scrolls only what is under its title, and the title is
+ * moved up with it by the browser itself (a scroll-driven animation, style.css
+ * `.pane`): it scrolls away with the list, but iOS's bounce past the top
+ * stretches only the list, the title stays still. Where the browser can't
+ * (iOS before 26), the page scrolls as a whole and doesn't bounce.
+ */
+const PANES = typeof CSS !== "undefined" && CSS.supports("animation-timeline", "--a") && CSS.supports("timeline-scope", "--a");
+let headSize: ResizeObserver | null = null;
+/** The title's height, what the list starts under and the title moves up by. */
+function watchHead(head: HTMLElement): void {
+  headSize ??= new ResizeObserver((es) => {
+    for (const e of es) if (e.target.isConnected) app.root.style.setProperty("--head-h", `${(e.target as HTMLElement).offsetHeight}px`);
+  });
+  headSize.disconnect();
+  app.root.style.setProperty("--head-h", `${head.offsetHeight}px`);
+  headSize.observe(head);
+}
+
+/**
+ * This screen scrolls as a whole page, its title too: the card editor, whose
+ * keyboard handling (src/ui/fold.ts) scrolls the window.
+ */
+export function wholePage(): void {
+  app.root.classList.remove("pane");
+}
+
+/** What scrolls on this screen: the part under the title, or the page. */
+export const scroller = (): Element | null => (app.root.classList.contains("pane") ? app.root.querySelector(":scope > .content") : null);
 
 /** A full-screen view without the tab bar (study and its summary). */
 export function fullScreen(...children: Node[]): void {
@@ -180,6 +212,7 @@ export function fullScreen(...children: Node[]): void {
   app.current = "study";
   setKeys(null);
   clear(app.root);
+  app.root.classList.remove("pane");
   append(app.root, children);
 }
 
