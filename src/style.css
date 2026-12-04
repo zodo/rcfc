@@ -1439,6 +1439,12 @@ header.top.sub .back svg {
     0 2px 1px rgb(var(--shadow) / 0.18),
     0 3px 8px rgb(var(--shadow) / 0.14);
 }
+/* gathered up again, the top one turned into the card study draws next (src/ui/crossed.ts gather) */
+.cross-sheet.as-card {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
 .cross-sheet.known {
   background-color: var(--card-known);
   box-shadow:
@@ -1952,7 +1958,8 @@ header.top.sub .back svg {
   max-width: 420px;
 }
 .flashcard .pic,
-.under .pic {
+.under .pic,
+.cross-sheet.as-card .pic {
   max-width: min(100%, 300px, 30dvh * 1.5);
 }
 .pic img {

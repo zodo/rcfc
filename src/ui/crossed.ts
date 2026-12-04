@@ -128,19 +128,47 @@ export class Crossed {
     return { dy: (top + bottom) / 2 - ht / 2, s, w: ht * s, h: w * s };
   }
 
-  /** Gathered up: each card stands up into the pile's place, the top one last. Resolves when they are there. */
-  gather(): Promise<void> {
+  /**
+   * Gathered up: each card stands up into the pile's place, the top one last,
+   * turning over on the way to the side it lies on in the pile: `faces`, the
+   * pile's cards top first (the sheet on top gets the first; an element is
+   * that card's face as study draws it, so the real pile replaces it unseen).
+   * `end`: where the top card will lie. Resolves when they are there, with the
+   * call that takes them away.
+   */
+  gather(faces: (CrossCard | HTMLElement)[], end = "translate(0, 0) rotate(0deg) scale(1)"): Promise<() => void> {
     const sheets = [...this.el.children] as HTMLElement[];
     this.count = 0;
+    const clear = () => this.el.replaceChildren();
     if (!sheets.length || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      this.el.replaceChildren();
-      return Promise.resolve();
+      clear();
+      return Promise.resolve(() => {});
     }
+    const MS = 380;
     const done = sheets.map((el, i) => {
       const from = el.style.transform;
-      const a = el.animate([{ transform: from }, { transform: "translate(0, 0) rotate(0deg) scale(1)" }], { duration: 380, delay: i * 35, easing: "cubic-bezier(.3,.75,.3,1)", fill: "forwards" });
+      const delay = i * 35;
+      const face = faces[sheets.length - 1 - i];
+      const easing = "cubic-bezier(.3,.75,.3,1)";
+      const a = el.animate([{ transform: from }, { transform: end }], { duration: MS, delay, easing, fill: "forwards" });
+      if (!face) return a.finished;
+      // Turned over on the way: edge-on halfway, where the other side starts to show.
+      const half = { duration: MS / 2, fill: "forwards" as const };
+      el.animate([{ rotate: "y 0deg" }, { rotate: "y 90deg" }], { ...half, delay, easing: "ease-in" }).onfinish = () => {
+        if (face instanceof HTMLElement) {
+          el.classList.add("as-card", "top");
+          el.classList.toggle("known", face.classList.contains("known"));
+          el.replaceChildren(face);
+        } else {
+          el.classList.toggle("known", face.known);
+          const f = el.firstElementChild as HTMLElement;
+          f.lang = face.lang;
+          f.textContent = face.text;
+        }
+        el.animate([{ rotate: "y -90deg" }, { rotate: "y 0deg" }], { ...half, easing: "ease-out" });
+      };
       return a.finished;
     });
-    return Promise.all(done).then(() => this.el.replaceChildren());
+    return Promise.all(done).then(() => clear);
   }
 }

@@ -414,18 +414,47 @@ class Table {
     window.setTimeout(() => haptic("thud"), 380);
   }
 
-  /** Today's cards tapped: they stand up into the pile and are gone through again. */
+  /**
+   * Today's cards tapped: they stand up into the pile, turning over to the
+   * side they lie on there, and are gone through again, the top of the stack
+   * (the latest answered) first. The real pile fades in over them.
+   */
   private async again(cards: EntityId[]): Promise<void> {
     if (this.dealing) return;
     this.dealing = true;
     this.pile.querySelector(".finish")?.remove();
     haptic("tick");
-    await this.crossed.gather();
+    const order = [...cards].reverse();
+    // The top one turns into the card as study will draw it (same face, picture and tilt), the others into their side's colour and word.
+    const lie = order.map((id, k) => (k === 0 ? this.topFace(id) : null) ?? this.lieCard(id)).filter((c): c is CrossCard | HTMLElement => c !== null);
+    const p = this.pose(this.n + 1); // where the top card will lie
+    const clear = await this.crossed.gather(lie, `translate(${p.x}px, ${p.y}px) rotate(${p.r}deg) scale(1)`);
     this.dealing = false;
-    if (!this.el.isConnected) return;
-    this.s.againThese(cards);
-    this.shown = false; // the pile comes whole
-    this.next();
+    if (this.el.isConnected) {
+      this.s.againThese(order);
+      this.shown = false; // the pile comes whole
+      this.next();
+    }
+    clear();
+  }
+
+  /** A card's face as the next card shown on top draws it (`show`), for a stand-in that becomes it unseen. */
+  private topFace(id: EntityId): HTMLElement | null {
+    const card = app.store.col.cards.get(id);
+    const note = card && app.store.col.notes.get(card.note_id);
+    if (!card || !note) return null;
+    const f = faces(card, note, (this.n + 1) % 2 ? "r" : "l").front;
+    f.setAttribute("aria-hidden", "true");
+    return f;
+  }
+
+  /** How a card lies in the pile, in a word: its question side (a forward card the word, a reverse or sentence card the translation). */
+  private lieCard(id: EntityId): CrossCard | null {
+    const card = app.store.col.cards.get(id);
+    const note = card && app.store.col.notes.get(card.note_id);
+    if (!card || !note) return null;
+    const forward = card.template === "forward";
+    return { known: !forward, text: forward ? note.fields.front : note.fields.back, lang: forward ? note.lang_pair.from : note.lang_pair.to };
   }
 
   /** How an answered card lies crosswise: the side that was up when it was answered (its answer side). */
@@ -437,11 +466,10 @@ class Table {
     return { known: forward, text: forward ? note.fields.back : unbracket(note.fields.front), lang: forward ? note.lang_pair.to : note.lang_pair.from };
   }
 
-  /** Today's cards as they lie crosswise, the latest last. */
+  /** Today's cards as they lie crosswise, the latest last (on top, where each answered card landed). */
   private crossCards(): CrossCard[] {
     return this.s
       .crossed()
-      .reverse()
       .map((id) => this.crossCard(id))
       .filter((c): c is CrossCard => c !== null);
   }

@@ -303,8 +303,9 @@ export class StudySession {
 
 
   /**
-   * Today's cards lying crosswise under the pile, latest first: done today
-   * from it, less those gathered up again and still to go through.
+   * Today's cards lying crosswise under the pile, in the order answered (the
+   * latest last, on top): done today from it, less those gathered up again
+   * and still to go through.
    */
   crossed(): EntityId[] {
     const done = this.view().wordsDone(this.doneToday());
