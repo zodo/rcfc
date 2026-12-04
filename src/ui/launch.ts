@@ -15,7 +15,6 @@
 // `?splash`: the splash picture laid over the pile at half opacity, to check on
 // a phone that they match; a tap anywhere lets the app go on.
 import G from "./launch.json";
-import { haptic } from "./paper";
 import { t } from "../i18n/i18n";
 
 const SHUFFLE_AFTER = 600;
@@ -226,10 +225,10 @@ function deal(root: HTMLElement): void {
     stopCopying();
     top.style.opacity = "";
     l.remove();
-    haptic("tap");
   };
   // then the other piles in sight, one after another, each a beat after the one before has landed;
-  // those below the screen's edge already lie there (dealing them only buzzed the phone for long)
+  // those below the screen's edge already lie there. No haptics here: Android lets a page vibrate only
+  // after the first tap, so a launch usually had none, and one tapped through felt like a bug.
   const inSight = (e: HTMLElement) => {
     const r = e.getBoundingClientRect();
     return r.bottom > 0 && r.top < innerHeight;
@@ -238,7 +237,6 @@ function deal(root: HTMLElement): void {
     const cards = [...stack.children];
     const at = 620 + n * 280, st = Math.min(60, 420 / cards.length);
     cards.forEach((c, i) => land(c, at + i * st));
-    window.setTimeout(() => haptic("thud"), at + cards.length * st + 180);
   });
 }
 
@@ -260,7 +258,6 @@ function welcome(root: HTMLElement, card: HTMLElement): void {
     stopCopying();
     card.style.opacity = "";
     l.remove();
-    haptic("tap");
   };
 }
 
