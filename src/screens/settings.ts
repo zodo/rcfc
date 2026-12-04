@@ -101,8 +101,8 @@ export function settings(): void {
 // ------------------------------------------------------------ Online
 
 const SAYS: Record<Online, () => string> = {
-  off: () => t("Nothing leaves this phone. You type both sides yourself, no pictures or notes are made, and the phone's own voice reads."),
-  helpers: () => t("Pictures, translations, notes and voices are made online, from the word they're for. Your list of words stays only on this phone."),
+  off: () => t("Nothing leaves this phone. You type both sides yourself, no pictures or explanations are made, and the phone's own voice reads."),
+  helpers: () => t("Pictures, translations, explanations and voices are made online, from the word they're for. Your list of words stays only on this phone."),
   sync: () => t("Pictures & voices, and your words are copied to the server: a backup, your other phones, and Claude."),
 };
 

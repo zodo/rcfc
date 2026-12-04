@@ -1,11 +1,12 @@
-// A word's notes (src/summaries.ts) on a page of card paper that rises over
-// study from the Notes pocket (a turned card pulled straight down: study.ts),
+// A word's explanation (src/summaries.ts; a sentence card's explains its
+// gaps) on a page of card paper that rises over study from the Explain pocket (a turned card pulled straight down: study.ts),
 // scrollable; back, Escape, or a tap on the paper away from the text puts it
 // down again. Not there yet, they are written in as they stream. A word on the
 // page switches the notes between the studied and the known language.
 import { app, hold } from "../app";
 import type { Note } from "../domain/collection";
 import { wordSpans } from "../domain/gap";
+import { clozeParts, isCloze } from "../domain/cloze";
 import { summarySteps, type Summary } from "../domain/summary";
 import { h, toast } from "./h";
 import { t } from "../i18n/i18n";
@@ -28,7 +29,7 @@ interface Sec {
 function sections(note: Note, s: Summary): Sec[] {
   const from = note.lang_pair.from;
   const gist = h("span", { class: "sum-gist" }, s.gist);
-  const out: Sec[] = [{ el: h("div", { class: "sum-head" }, h("span", { class: "sum-word", lang: from }, note.fields.front), " ", gist), kind: "head", items: [[gist]] }];
+  const out: Sec[] = [{ el: h("div", { class: "sum-head" }, headWord(note), " ", gist), kind: "head", items: [[gist]] }];
   if (s.forms.length) {
     const items = s.forms.map(([a, b]) => [h("span", { class: "sum-label" }, a), h("span", { lang: from }, b)]);
     out.push({ el: h("div", { class: "sum-sec sum-rows" }, ...items.flat()), kind: "forms", items });
@@ -48,11 +49,22 @@ function sections(note: Note, s: Summary): Sec[] {
   return out;
 }
 
-/** A sentence with the word (any form of it) in bold, so the eye finds it. */
+/** The word on top of the page; a sentence card's sentence, its gaps in bold. */
+function headWord(note: Note): HTMLElement {
+  const front = note.fields.front;
+  if (!isCloze(front)) return h("span", { class: "sum-word", lang: note.lang_pair.from }, front);
+  return h("div", { class: "sum-sentence", lang: note.lang_pair.from }, ...clozeParts(front).map((p) => (p.blank ? h("b", {}, p.text) : p.text)));
+}
+
+/** A sentence with the word (any form of it; a sentence card's gaps' words) in bold, so the eye finds it. */
 function marked(word: string, text: string, lang: string): (string | HTMLElement)[] {
+  const words = isCloze(word) ? clozeParts(word).filter((p) => p.blank).map((p) => p.text) : [word];
+  const spans = words.flatMap((w) => wordSpans(w, text, lang)).sort((x, y) => x[0] - y[0]);
   const out: (string | HTMLElement)[] = [];
   let at = 0;
-  for (const [a, b] of wordSpans(word, text, lang)) {
+  for (const [a0, b] of spans) {
+    const a = Math.max(a0, at);
+    if (b <= a) continue;
     out.push(text.slice(at, a), h("b", {}, text.slice(a, b)));
     at = b;
   }
@@ -153,10 +165,10 @@ export function openNotes(note: Note, paper: "cream" | "white", closed?: () => v
   open = true;
   const what = { lang: app.summaries.langFor(note), summary: null as Summary | null };
   const scroller = h("div", { class: "sum-scroll" });
-  const view = h("div", { class: "sum-view", role: "dialog", "aria-label": t("Word notes") }, scroller);
+  const view = h("div", { class: "sum-view", role: "dialog", "aria-label": t("Explanation") }, scroller);
   const backBtn = h("button", { class: "icon sum-back", "aria-label": t("Back") });
   backBtn.innerHTML = ICON_BACK;
-  let pg = sheetOf(what.lang, [h("div", { class: "sum-head" }, h("span", { class: "sum-word", lang: note.lang_pair.from }, note.fields.front), " ", h("span", { class: "sum-gist sum-wait" }, "…"))]);
+  let pg = sheetOf(what.lang, [h("div", { class: "sum-head" }, headWord(note), " ", h("span", { class: "sum-gist sum-wait" }, "…"))]);
   const sheet = h("div", { class: `sum-sheet ${paper}` }, pg);
   scroller.append(sheet);
   view.append(backBtn);
@@ -187,7 +199,7 @@ export function openNotes(note: Note, paper: "cream" | "white", closed?: () => v
         put(page(note, was.summary, was.lang));
         langBtn.disabled = false;
         langBtn.textContent = ownName(want);
-        toast(helpersOn() ? t("Can't get them now") : t("Notes are made online: Settings → Online"));
+        toast(helpersOn() ? t("Can't get them now") : t("Explanations are made online: Settings → Online"));
         return;
       }
       if (!streamed)
@@ -218,7 +230,7 @@ export function openNotes(note: Note, paper: "cream" | "white", closed?: () => v
     .then((s) => {
       if (closing) return;
       if (!s) {
-        toast(helpersOn() ? t("Can't get them now") : t("Notes are made online: Settings → Online"));
+        toast(helpersOn() ? t("Can't get them now") : t("Explanations are made online: Settings → Online"));
         leave();
         return;
       }

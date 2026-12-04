@@ -1,8 +1,9 @@
-// A word's notes: what a good learner's dictionary says about it (forms,
+// A word's explanation: what a good learner's dictionary says about it (forms,
 // how it's used, what not to mix it up with) and a few short sentences using
 // it in everyday situations, written by an LLM for the card's answer side,
-// where they open on a page from the Notes pocket (src/ui/notes.ts). Pure, so the
-// Worker (worker/summary.ts), the client and tests share it.
+// where they open on a page from the Explain pocket (src/ui/notes.ts). A
+// sentence card's explains its gaps instead: the rule or the word behind each
+// one. Pure, so the Worker (worker/summary.ts), the client and tests share it.
 import { clean, languageName, MAX_FILL_TEXT } from "./fill";
 import { isCloze } from "./cloze";
 
@@ -25,6 +26,8 @@ const MAX_LINES = 5;
 const MAX_LINE = 200;
 const EXAMPLES = 4;
 const MAX_EXAMPLES = 5;
+/** A sentence card's sentence and translation may be longer than a word. */
+const MAX_SENTENCE = 300;
 
 export interface SummaryRequest {
   /** Studied language (the white side). */
@@ -51,12 +54,13 @@ export interface Summary {
 
 export function summaryRequestOk(r: SummaryRequest): boolean {
   const w = clean(r.word), t = clean(r.translation);
-  // A sentence card has no word notes: the prompt is about one word.
-  return !!w && !!t && !isCloze(w) && w.length <= MAX_FILL_TEXT && t.length <= MAX_FILL_TEXT && (r.in === r.from || r.in === r.to);
+  const max = isCloze(w) ? MAX_SENTENCE : MAX_FILL_TEXT;
+  return !!w && !!t && w.length <= max && t.length <= max && (r.in === r.from || r.in === r.to);
 }
 
 /** The messages for one summary. */
 export function summaryMessages(r: SummaryRequest): { role: "system" | "user"; content: string }[] {
+  if (isCloze(clean(r.word))) return sentenceMessages(r);
   const from = languageName(r.from), to = languageName(r.to), lang = languageName(r.in);
   const own = r.in === r.from;
   const system = [
@@ -75,6 +79,33 @@ export function summaryMessages(r: SummaryRequest): { role: "system" | "user"; c
   return [
     { role: "system", content: system },
     { role: "user", content: `${from} word: ${clean(r.word)}\n${to} translation: ${clean(r.translation)}` },
+  ];
+}
+
+/**
+ * A sentence card's: why each gap takes exactly these words. It sees the
+ * sentence with its gaps and the whole translation (the page opens after the
+ * answer, so it gives nothing away, and it says which meaning is meant), not
+ * the user's own notes: the same card makes the same explanation for anyone.
+ */
+function sentenceMessages(r: SummaryRequest): { role: "system" | "user"; content: string }[] {
+  const from = languageName(r.from), to = languageName(r.to), lang = languageName(r.in);
+  const own = r.in === r.from;
+  const system = [
+    `You write the explanation on the back of a sentence card for someone learning ${from} who knows ${to}. The card shows a ${from} sentence with gaps the learner fills in (the parts in [square brackets]) and its ${to} translation. Explain why each gap takes exactly these words: the grammar rule, the word's meaning or the set phrase behind it, whatever the learner must know to fill it in right next time.`,
+    own
+      ? `Write everything in ${from}, in simple ${from} a learner at B1 level reads easily: short plain lines, everyday words, the usual ${from} grammar terms.`
+      : `Write in ${to}; ${from} words, forms and phrases stay in ${from}.`,
+    `- "gist": a few words naming what the gaps practise (a grammar point, a tense, a word), no sentence.`,
+    `- "forms": the forms the gaps choose from, when the gaps are about form, at most ${MAX_FORMS} rows, each {"label": a short grammar term in ${lang}, "value": the ${from} forms}: the set the right answer is picked from (the pronouns, the verb in this tense in all persons, the article's forms). When the gaps are about a word's meaning or a set phrase: [].`,
+    `- "notes": one section per gap, in the sentence's order (gaps that one rule decides together, like "me lo", share a section), each {"title": the gap's words exactly as in the sentence, "lines": 1 to 4 short lines}: the rule or the meaning, why it applies here (what in the sentence decides it), and the usual mistake with why it is wrong. Then, only if it really helps, one more section on a near form or word not to mix up. Nothing obvious or generic. Every line under 15 words. No markdown, no exclamation marks.`,
+    `- "examples": {"title": a word or two in ${lang} meaning "examples", "items": ${EXAMPLES} short natural ${from} sentences (under 12 words) where the same rule or words decide the same way, each holding the gaps' words or their forms}. What people really say, not textbook lines.` +
+      (own ? ` Each item {"text": the sentence, "gloss": ""}.` : ` Each item {"text": the ${from} sentence, "gloss": its ${to} translation}.`),
+    `Return JSON: {"gist": "...", "forms": [{"label": "...", "value": "..."}], "notes": [{"title": "...", "lines": ["..."]}], "examples": {"title": "...", "items": [{"text": "...", "gloss": "..."}]}}`,
+  ].join("\n");
+  return [
+    { role: "system", content: system },
+    { role: "user", content: `${from} sentence, gaps in [brackets]: ${clean(r.word)}\n${to} translation: ${clean(r.translation)}` },
   ];
 }
 

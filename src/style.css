@@ -3091,6 +3091,11 @@ html.sum-zoom body {
   font-size: 28px;
   font-weight: 700;
 }
+.sum-sentence {
+  font-size: 22px;
+  line-height: 1.35;
+  margin-bottom: 6px;
+}
 .sum-gist {
   color: var(--muted);
 }

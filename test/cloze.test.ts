@@ -5,7 +5,7 @@ import { Collection, EventFactory } from "../src/domain/collection";
 import type { CardCreated, NoteCreated } from "../src/domain/events";
 import { planChanges, readImport } from "../src/import/anything";
 import { sceneMessages, senseFor } from "../src/domain/pictures";
-import { summaryRequestOk } from "../src/domain/summary";
+import { summaryMessages, summaryRequestOk } from "../src/domain/summary";
 
 const S = "Le pedí el libro y ella [me lo] dio.";
 let t = Date.UTC(2026, 11, 3);
@@ -120,7 +120,12 @@ describe("helpers", () => {
     expect(m[0].content).toContain("who does what to whom");
   });
 
-  it("writes no word notes for a sentence card", () => {
-    expect(summaryRequestOk({ from: "es", to: "en", in: "en", word: S, translation: "x" })).toBe(false);
+  it("explains a sentence card's gaps, seeing the sentence and its whole translation", () => {
+    const r = { from: "es", to: "en", in: "en", word: S, translation: "I asked her for the book, and she gave it to me." };
+    expect(summaryRequestOk(r)).toBe(true);
+    const m = summaryMessages(r);
+    expect(m[0].content).toContain("one section per gap");
+    expect(m[1].content).toBe(`Spanish sentence, gaps in [brackets]: ${S}\nEnglish translation: ${r.translation}`);
+    expect(summaryRequestOk({ ...r, word: `${S} ${"x".repeat(300)}` })).toBe(false);
   });
 });

@@ -4,7 +4,7 @@
 // up = Easy. Buttons and arrow keys do the same. Once turned, a tap (or Space)
 // turns it over again, to look at the other side; the answer stays given.
 // Pulled down, a turned card goes into one of three pockets that rise in
-// place of the buttons: Notes (straight down, the widest), Edit (down left),
+// place of the buttons: Explain (straight down, the widest), Edit (down left),
 // Share with AI (down right: both faces as text, through the share sheet).
 //
 // The pile is real: every card has its own spot (a little off, a little
@@ -598,12 +598,12 @@ class Table {
     const pocket = (p: Pocket, ...content: (Node | string)[]) => h("button", { class: `secondary pocket ${p}`, type: "button", tabindex: "-1", onclick: () => tapped(p) }, ...content);
     const pocketEls: Record<Pocket, HTMLElement> = {
       edit: pocket("edit", icon(ICON_PEN), h("span", {}, t("Edit"))),
-      notes: pocket("notes", h("span", {}, t("Notes"))),
+      notes: pocket("notes", h("span", {}, t("Explain"))),
       share: pocket("share", marks(16), h("span", {}, t("Share with AI"))),
     };
     const pockets = h("div", { class: "pockets", "aria-hidden": "true" }, pocketEls.edit, pocketEls.notes, pocketEls.share);
     const putPockets = () => this.controls.replaceChildren(ratings, pockets);
-    const tab = h("button", { class: "secondary pockets-tab", type: "button", "aria-label": t("Notes, edit, share"), title: t("Notes, edit, share"), onclick: () => openPockets() });
+    const tab = h("button", { class: "secondary pockets-tab", type: "button", "aria-label": t("Explain, edit, share"), title: t("Explain, edit, share"), onclick: () => openPockets() });
     tab.innerHTML = ICON_DOWN;
     const reveal = h("button", { class: "secondary wide big", onclick: () => doReveal() }, t("Show answer"));
     const again = h("button", { class: "rate r1", onclick: () => answer(-1) }, t("Again"));
