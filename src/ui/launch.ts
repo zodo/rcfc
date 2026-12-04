@@ -145,8 +145,12 @@ function showScreen(root: HTMLElement): void {
 
 /** A card dropped onto its spot (style.css .spot.dealt): from a little above, a touch big, fading in. */
 function land(c: Element, delay: number): Animation {
-  const y = c.classList.contains("pile-band") ? "-50%" : "0px"; // a sticker's band keeps its own centring
-  return c.animate([{ opacity: 0, translate: `0 calc(${y} - 46px)`, scale: 1.1 }, { opacity: 1, offset: 0.7 }, { opacity: 1, translate: `0 ${y}`, scale: 1 }], {
+  // A sticker's band only settles in place: its `translate` centres it, and WebKit animating a translate
+  // with a percentage left it off by a few px until the end, where it jumped.
+  const frames: Keyframe[] = c.classList.contains("pile-band")
+    ? [{ opacity: 0, scale: 1.15 }, { opacity: 1, offset: 0.7 }, { opacity: 1, scale: 1 }]
+    : [{ opacity: 0, translate: "0 -46px", scale: 1.1 }, { opacity: 1, offset: 0.7 }, { opacity: 1, translate: "0 0", scale: 1 }];
+  return c.animate(frames, {
     duration: 300,
     delay,
     easing: "cubic-bezier(0.25, 0.8, 0.35, 1)",
