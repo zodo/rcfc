@@ -228,8 +228,13 @@ function deal(root: HTMLElement): void {
     l.remove();
     haptic("tap");
   };
-  // then the other piles, one after another, each a beat after the one before has landed
-  stacks.slice(1).forEach((stack, n) => {
+  // then the other piles in sight, one after another, each a beat after the one before has landed;
+  // those below the screen's edge already lie there (dealing them only buzzed the phone for long)
+  const inSight = (e: HTMLElement) => {
+    const r = e.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight;
+  };
+  stacks.slice(1).filter(inSight).forEach((stack, n) => {
     const cards = [...stack.children];
     const at = 620 + n * 280, st = Math.min(60, 420 / cards.length);
     cards.forEach((c, i) => land(c, at + i * st));
