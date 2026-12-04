@@ -32,6 +32,8 @@ export class Summaries {
   private running: Promise<void> | null = null;
   /** In-flight requests, so the card and the queue never ask twice. */
   private inflight = new Map<string, Promise<Summary | null>>();
+  /** Who is shown the lines of a download on its way, and its latest lines (for one who joins late). */
+  private watching = new Map<string, { onPart: Set<(s: Summary) => void>; last?: Summary }>();
 
   private constructor(
     private store: Store,
@@ -113,17 +115,35 @@ export class Summaries {
     return this.running;
   }
 
+  /**
+   * Always streamed, also ahead: an answer in one piece has no headers until it
+   * is whole (a sentence's thinks 15-35 s), and apiFetch gives up after 6 s
+   * without them. Opened while it downloads ahead, the page joins it and is
+   * shown its lines from there.
+   */
   private download(r: SummaryRequest, onPart?: (s: Summary) => void): Promise<Summary | null> {
     const k = summaryText(r);
     const busy = this.inflight.get(k);
-    if (busy) return busy;
+    if (busy) {
+      const w = this.watching.get(k);
+      if (onPart && w) {
+        w.onPart.add(onPart);
+        if (w.last) onPart(w.last);
+      }
+      return busy;
+    }
     if (!this.online() || this.now() < this.pausedUntil || (this.failed.get(k) ?? 0) >= 2) return Promise.resolve(null);
+    const w: { onPart: Set<(s: Summary) => void>; last?: Summary } = { onPart: new Set(onPart ? [onPart] : []) };
+    this.watching.set(k, w);
     const p = (async () => {
       try {
-        const body = JSON.stringify(onPart ? { ...r, stream: true } : r);
+        const body = JSON.stringify({ ...r, stream: true });
         const res = await this.fetch("/api/summary", { method: "POST", headers: { "content-type": "application/json", "x-user-code": this.code() }, body });
         if (res.ok) {
-          const summary = onPart ? await readStream(res, onPart) : ((await res.json()) as Summary);
+          const summary = await readStream(res, (part) => {
+            w.last = part;
+            for (const f of w.onPart) f(part);
+          });
           if (!summary) {
             this.failed.set(k, (this.failed.get(k) ?? 0) + 1);
             return null;
@@ -140,6 +160,7 @@ export class Summaries {
         // offline or the request broke: asked again when the word comes up
       } finally {
         this.inflight.delete(k);
+        this.watching.delete(k);
       }
       return null;
     })();

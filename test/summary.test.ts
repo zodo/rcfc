@@ -276,6 +276,23 @@ describe("Summaries (client)", () => {
     expect(parts).toHaveLength(0);
   });
 
+  it("downloads ahead streamed (no headers until whole timed out a sentence's), and a page opened meanwhile joins it", async () => {
+    const c = await client();
+    c.s.ai.reply = REPLY_FULL;
+    const a = await c.card("tener", "to have");
+    const bodies: string[] = [];
+    const inner = c.sums.fetch;
+    c.sums.fetch = (url, init) => (bodies.push(String(init?.body)), inner(url, init));
+    const ahead = c.sums.ahead([a.card]);
+    const parts: Summary[] = [];
+    const s = await c.sums.get(a.note, undefined, (p) => parts.push(p));
+    await ahead;
+    expect(bodies).toHaveLength(1); // one request, shared
+    expect(JSON.parse(bodies[0]).stream).toBe(true);
+    expect(s).toEqual(parseSummary(REPLY_FULL));
+    expect(parts.length).toBeGreaterThan(0);
+  });
+
   it("waits for the daily limit to reset", async () => {
     const c = await client({ budget: 150 });
     const a = await c.card("tener", "to have");
