@@ -159,8 +159,10 @@ function topCard(cardId: number): HTMLElement {
   const { col } = app.store;
   const card = col.cards.get(cardId)!;
   const note = col.notes.get(card.note_id)!;
-  if (card.template === "forward") return h("span", { class: "pile-top", lang: note.lang_pair.from }, h("span", { class: "pile-word" }, note.fields.front));
-  return h("span", { class: "pile-top known", lang: note.lang_pair.to }, note.picture ? cutout(note.picture.key) : null, h("span", { class: `pile-word${card.template === "cloze" ? " sentence" : ""}` }, note.fields.back));
+  // a sentence, or a word as long as one, in smaller letters
+  const word = (text: string) => h("span", { class: `pile-word${card.template === "cloze" || text.length > 24 ? " sentence" : ""}` }, text);
+  if (card.template === "forward") return h("span", { class: "pile-top", lang: note.lang_pair.from }, word(note.fields.front));
+  return h("span", { class: "pile-top known", lang: note.lang_pair.to }, note.picture ? cutout(note.picture.key) : null, word(note.fields.back));
 }
 
 /** The spot for a new pile, always last: makes a sticker, then Words opens on it to stick it on words. */

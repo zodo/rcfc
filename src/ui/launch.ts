@@ -145,7 +145,8 @@ function showScreen(root: HTMLElement): void {
 
 /** A card dropped onto its spot (style.css .spot.dealt): from a little above, a touch big, fading in. */
 function land(c: Element, delay: number): Animation {
-  return c.animate([{ opacity: 0, translate: "0 -46px", scale: 1.1 }, { opacity: 1, offset: 0.7 }, { opacity: 1, translate: "0 0", scale: 1 }], {
+  const y = c.classList.contains("pile-band") ? "-50%" : "0px"; // a sticker's band keeps its own centring
+  return c.animate([{ opacity: 0, translate: `0 calc(${y} - 46px)`, scale: 1.1 }, { opacity: 1, offset: 0.7 }, { opacity: 1, translate: `0 ${y}`, scale: 1 }], {
     duration: 300,
     delay,
     easing: "cubic-bezier(0.25, 0.8, 0.35, 1)",
@@ -216,14 +217,21 @@ function deal(root: HTMLElement): void {
   turnOver(110, 340);
   l.querySelector(".launch-top")!.animate([{}, { translate: "0 0", rotate: "-0.6deg" }], { duration: FLY_MS, easing: EASE, fill: "forwards" });
   for (const c of order) c.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: FLY_MS, fill: "forwards" });
-  // the rest of the first pile lands on its spot, bottom card first; the flying card lands on top
+  // the rest of the first pile lands on its spot, bottom card first; the flying card lands on top, and a
+  // sticker's band round the bundle after it (the flying card is over the table, so it would hide the band)
   top.style.opacity = "0";
-  const below = [...first.children].filter((c) => c !== top);
+  const band = first.querySelector<HTMLElement>(".pile-band");
+  if (band) band.style.opacity = "0";
+  const below = [...first.children].filter((c) => c !== top && c !== band);
   const step = Math.min(60, 420 / (below.length + 1));
   below.forEach((c, i) => land(c, 40 + i * step));
   animation.onfinish = () => {
     stopCopying();
     top.style.opacity = "";
+    if (band) {
+      band.style.opacity = "";
+      land(band, 0);
+    }
     l.remove();
   };
   // then the other piles in sight, one after another, each a beat after the one before has landed;

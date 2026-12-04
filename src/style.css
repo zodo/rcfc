@@ -3393,22 +3393,45 @@ html.sum-zoom body {
   background: linear-gradient(90deg, rgb(var(--shadow) / 0.28), rgb(var(--shadow) / 0.1) 6px, transparent 10px, transparent calc(100% - 10px), rgb(var(--shadow) / 0.1) calc(100% - 6px), rgb(var(--shadow) / 0.28));
   pointer-events: none;
 }
+/* rows: above the band, the band (it sits at the middle of the whole deck, its edges below the top card
+   included), below it. The text is sized to the room it has (container units), never under the band. */
 .bundle .pile-top {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 40px minmax(0, 1fr);
+  grid-template-rows: calc(50% + var(--thick, 0px) / 2 - 20px) 40px minmax(0, 1fr);
   place-items: center;
   gap: 0;
-  padding-top: calc(10px + var(--thick, 0px)); /* its middle row on the band */
+  padding: 6px 10px;
+  container-type: size;
 }
 .bundle .pile-top > :first-child {
   grid-row: 1;
 }
-.bundle .pile-top.known > .pile-word {
-  grid-row: 3;
-}
 .bundle .pile-top .pic {
   max-width: 72%;
   max-height: 80%;
+}
+.bundle .pile-word {
+  --room: calc(50cqh + var(--thick, 0px) / 2 - 26px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: min(19px, var(--room) / 3.6);
+}
+.bundle .pile-word.sentence {
+  -webkit-line-clamp: 4;
+  font-size: min(15px, var(--room) / 4.8);
+}
+/* under a picture: the smaller half */
+.bundle .pile-top .pic + .pile-word {
+  --room: calc(50cqh - var(--thick, 0px) / 2 - 26px);
+  grid-row: 3;
+  -webkit-line-clamp: 2;
+  font-size: min(19px, var(--room) / 2.4);
+}
+.bundle .pile-top .pic + .pile-word.sentence {
+  -webkit-line-clamp: 3;
+  font-size: min(15px, max(11px, var(--room) / 3.6));
 }
 
 /* A sentence card (cloze): sentences, not words, so smaller; the answer in the whole sentence is bold. */
@@ -3442,6 +3465,13 @@ u.blanked {
 .pile-word.sentence {
   font-size: 0.8em;
   line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  overflow: hidden;
+}
+.pile-top .pic + .pile-word.sentence {
+  -webkit-line-clamp: 3;
 }
 
 /* The card editor, a sentence card: under the sentence a pencil copy of its words, tapped to cut them out of it (src/screens/card.ts). */
