@@ -5,7 +5,7 @@ import { Collection, EventFactory } from "../src/domain/collection";
 import type { CardCreated, NoteCreated } from "../src/domain/events";
 import { planChanges, readImport } from "../src/import/anything";
 import { sceneMessages, senseFor } from "../src/domain/pictures";
-import { summaryMessages, summaryRequestOk } from "../src/domain/summary";
+import { fitSummary, summaryMessages, summaryRequestOk } from "../src/domain/summary";
 
 const S = "Le pedí el libro y ella [me lo] dio.";
 let t = Date.UTC(2026, 11, 3);
@@ -127,5 +127,22 @@ describe("helpers", () => {
     expect(m[0].content).toContain("one section per gap");
     expect(m[1].content).toBe(`Spanish sentence, gaps in [brackets]: ${S}\nEnglish translation: ${r.translation}`);
     expect(summaryRequestOk({ ...r, word: `${S} ${"x".repeat(300)}` })).toBe(false);
+  });
+
+  it("keeps a sentence card's explanation to its gaps", () => {
+    const r = { from: "es", to: "ru", in: "ru", word: "no [lo] sé", translation: "я не знаю" };
+    const s = {
+      gist: "lo",
+      forms: [],
+      notes: [
+        { title: "lo", lines: ["a"] },
+        { title: "no sé", lines: ["b"] },
+      ],
+      examples: { title: "примеры", items: [["No lo sé todavía.", ""], ["No sé nadar.", ""]] as [string, string][] },
+    };
+    const fit = fitSummary(s, r)!;
+    expect(fit.notes.map((n) => n.title)).toEqual(["lo"]);
+    expect(fit.examples.items.map(([x]) => x)).toEqual(["No lo sé todavía."]);
+    expect(fitSummary(s, { ...r, word: "saber" })).toBe(s);
   });
 });

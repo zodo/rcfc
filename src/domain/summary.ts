@@ -5,7 +5,8 @@
 // sentence card's explains its gaps instead: the rule or the word behind each
 // one. Pure, so the Worker (worker/summary.ts), the client and tests share it.
 import { clean, languageName, MAX_FILL_TEXT } from "./fill";
-import { isCloze } from "./cloze";
+import { clozeParts, isCloze } from "./cloze";
+import { wordSpans } from "./gap";
 
 /**
  * DeepSeek V4.1 Flash, thinking off. Compared on 10 Spanish words written in
@@ -17,8 +18,13 @@ import { isCloze } from "./cloze";
 export const SUMMARY_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
 /** Bump when the prompt or the reply's shape changes: kept replies (server and devices) are keyed by it. */
 export const SUMMARY_VERSION = 2;
+/** The same for a sentence card's explanation, so a change to its prompt leaves words' notes kept. */
+export const SENTENCE_VERSION = 3;
 /** Estimated neurons per summary (~800 tokens in, ~900 out on DeepSeek V4.1 Flash), rounded up. Kept ones cost nothing. */
 export const NEURONS_PER_SUMMARY = 130;
+/** A sentence card's: the model thinks first (a few thousand tokens more). */
+export const NEURONS_PER_SENTENCE = 400;
+export const neuronsFor = (r: SummaryRequest): number => (isCloze(clean(r.word)) ? NEURONS_PER_SENTENCE : NEURONS_PER_SUMMARY);
 
 const MAX_FORMS = 8;
 const MAX_NOTES = 4;
@@ -97,9 +103,9 @@ function sentenceMessages(r: SummaryRequest): { role: "system" | "user"; content
       ? `Write everything in ${from}, in simple ${from} a learner at B1 level reads easily: short plain lines, everyday words, the usual ${from} grammar terms.`
       : `Write in ${to}; ${from} words, forms and phrases stay in ${from}.`,
     `- "gist": a few words naming what the gaps practise (a grammar point, a tense, a word), no sentence.`,
-    `- "forms": the forms the gaps choose from, when the gaps are about form, at most ${MAX_FORMS} rows, each {"label": a short grammar term in ${lang}, "value": the ${from} forms}: the set the right answer is picked from (the pronouns, the verb in this tense in all persons, the article's forms). When the gaps are about a word's meaning or a set phrase: [].`,
-    `- "notes": one section per gap, in the sentence's order (gaps that one rule decides together, like "me lo", share a section), each {"title": the gap's words exactly as in the sentence, "lines": 1 to 4 short lines}: the rule or the meaning, why it applies here (what in the sentence decides it), and the usual mistake with why it is wrong. Then, only if it really helps, one more section on a near form or word not to mix up. Nothing obvious or generic. Every line under 15 words. No markdown, no exclamation marks.`,
-    `- "examples": {"title": a word or two in ${lang} meaning "examples", "items": ${EXAMPLES} short natural ${from} sentences (under 12 words) where the same rule or words decide the same way, each holding the gaps' words or their forms}. What people really say, not textbook lines.` +
+    `- "forms": the forms the gaps choose from, when the gaps are about form, at most ${MAX_FORMS} rows, each {"label": a short grammar term in ${lang}, "value": the ${from} forms}: only the set the right answer is picked from (the pronouns of that kind, the verb in this tense in all persons, the article's forms), no other sets. When the gaps are about a word's meaning or a set phrase: [].`,
+    `- "notes": one section per gap and nothing else, in the sentence's order (gaps that one rule decides together, like "me lo", share a section), each {"title": the gap's words exactly as in the sentence, "lines": 1 to 4 short lines}: the rule or the meaning, why it applies here (what in the sentence decides it), and the mistake learners make here, if there is a common one. The words outside the brackets are given, not practised: no section of their own. Only what is true: never call another form wrong, or say it changes the meaning, unless it really does in this sentence. Nothing obvious or generic. Every line under 15 words. No markdown, no exclamation marks.`,
+    `- "examples": {"title": a word or two in ${lang} meaning "examples", "items": ${EXAMPLES} short natural ${from} sentences (under 12 words) where the same rule or words decide the same way, each holding the gaps' words themselves (or their forms)}. What people really say, not textbook lines.` +
       (own ? ` Each item {"text": the sentence, "gloss": ""}.` : ` Each item {"text": the ${from} sentence, "gloss": its ${to} translation}.`),
     `Return JSON: {"gist": "...", "forms": [{"label": "...", "value": "..."}], "notes": [{"title": "...", "lines": ["..."]}], "examples": {"title": "...", "items": [{"text": "...", "gloss": "..."}]}}`,
   ].join("\n");
@@ -107,6 +113,23 @@ function sentenceMessages(r: SummaryRequest): { role: "system" | "user"; content
     { role: "system", content: system },
     { role: "user", content: `${from} sentence, gaps in [brackets]: ${clean(r.word)}\n${to} translation: ${clean(r.translation)}` },
   ];
+}
+
+const wordsIn = (s: string) => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * A sentence card's explanation kept to its gaps, whatever the model wrote:
+ * a section only for gaps (its title's words all from them), an example only
+ * when it holds a gap's word. A word's goes through as it is.
+ */
+export function fitSummary(s: Summary | null, r: SummaryRequest): Summary | null {
+  const word = clean(r.word);
+  if (!s || !isCloze(word)) return s;
+  const gaps = clozeParts(word).filter((p) => p.blank).map((p) => p.text);
+  const gapWords = new Set(gaps.flatMap(wordsIn));
+  const notes = s.notes.filter((n) => wordsIn(n.title).length > 0 && wordsIn(n.title).every((w) => gapWords.has(w)));
+  const items = s.examples.items.filter(([text]) => gaps.some((g) => wordSpans(g, text, r.from).length > 0));
+  return { ...s, notes, examples: { title: items.length ? s.examples.title : "", items } };
 }
 
 /** JSON schema for models that take one (response_format json_schema). */
@@ -186,7 +209,7 @@ export function parseSummary(reply: unknown): Summary | null {
 
 /** What a summary is kept under: the same words make the same key, on the server and on devices. */
 export function summaryText(r: SummaryRequest, model = SUMMARY_MODEL): string {
-  return [SUMMARY_VERSION, model, r.from.toLowerCase(), r.to.toLowerCase(), r.in.toLowerCase(), clean(r.word), clean(r.translation)].join("\u0000");
+  return [isCloze(clean(r.word)) ? `${SUMMARY_VERSION}s${SENTENCE_VERSION}` : SUMMARY_VERSION, model, r.from.toLowerCase(), r.to.toLowerCase(), r.in.toLowerCase(), clean(r.word), clean(r.translation)].join("\u0000");
 }
 
 /** Where the server keeps a summary, so the same words never cost twice (for anyone). */

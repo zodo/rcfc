@@ -8,8 +8,9 @@
 // an AI binding (local dev) it answers a recognisable placeholder.
 import { clean } from "../src/domain/fill";
 import { budgetDay, DEFAULT_DAILY_NEURONS, secondsToReset } from "../src/domain/pictures";
-import { devSummary, NEURONS_PER_SUMMARY, parseSummary, SUMMARY_MODEL, SUMMARY_SCHEMA, summaryKey, summaryMessages, summaryRequestOk, summarySoFar, summarySteps, type Summary, type SummaryLine, type SummaryRequest } from "../src/domain/summary";
+import { devSummary, fitSummary, neuronsFor, parseSummary, SUMMARY_MODEL, SUMMARY_SCHEMA, summaryKey, summaryMessages, summaryRequestOk, summarySoFar, summarySteps, type Summary, type SummaryLine, type SummaryRequest } from "../src/domain/summary";
 import { isSyncCode } from "../src/domain/sync";
+import { isCloze } from "../src/domain/cloze";
 import { streamChat, type FillEnv } from "./fill";
 import { reserve, type AiRunner } from "./pictures";
 import { json } from "./sync";
@@ -30,13 +31,18 @@ function parseRequest(body: unknown): SummaryRequest | null {
 }
 
 function chatInput(model: string, r: SummaryRequest, stream: boolean): Record<string, unknown> {
+  // A sentence card's explanation thinks first: without, DeepSeek wrote wrong
+  // rules and ungrammatical examples for 3 of 4 test sentences; with, none
+  // (15-35 s, mostly downloaded ahead).
+  const think = isCloze(r.word);
   const input: Record<string, unknown> = {
     messages: summaryMessages(r),
-    max_tokens: model.includes("deepseek") || model.includes("gemma-4") ? 1200 : 3000, // models that think spend tokens before answering
+    max_tokens: !think && (model.includes("deepseek") || model.includes("gemma-4")) ? 1200 : 6000, // models that think spend tokens before answering
     temperature: 0.2,
   };
   if (stream) input.stream = true;
   else input.response_format = { type: "json_schema", json_schema: { name: "notes", schema: SUMMARY_SCHEMA } };
+  if (think) return input;
   // Thinking off where it can be: slower, and no better at a dictionary entry.
   if (model.includes("gemma-4") || model.includes("deepseek")) input.chat_template_kwargs = { enable_thinking: false, thinking: false };
   else if (model.includes("gpt-oss")) input.reasoning = { effort: "low" };
@@ -45,7 +51,7 @@ function chatInput(model: string, r: SummaryRequest, stream: boolean): Record<st
 
 async function ask(ai: AiRunner, model: string, r: SummaryRequest): Promise<Summary | null> {
   const res = (await ai.run(model, chatInput(model, r, false))) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-  return parseSummary(res.response ?? res.choices?.[0]?.message?.content);
+  return fitSummary(parseSummary(res.response ?? res.choices?.[0]?.message?.content), r);
 }
 
 /** NDJSON answer: `run` writes lines with `send`; whatever it throws ends the answer with an error line. */
@@ -76,7 +82,7 @@ const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 export async function makeSummary(ai: AiRunner, r: SummaryRequest, env: FillEnv, cap: number): Promise<"kept" | "made" | "limit" | "failed"> {
   const key = await summaryKey(r);
   if (await env.MEDIA.get(key)) return "kept";
-  if (!(await reserve(env.DB, budgetDay((env.now ?? Date.now)()), NEURONS_PER_SUMMARY, cap))) return "limit";
+  if (!(await reserve(env.DB, budgetDay((env.now ?? Date.now)()), neuronsFor(r), cap))) return "limit";
   const summary = await ask(ai, SUMMARY_MODEL, r).catch(() => null);
   if (!summary) return "failed";
   await env.MEDIA.put(key, JSON.stringify(summary), { httpMetadata: { contentType: "application/json" } });
@@ -120,7 +126,7 @@ export async function handleSummary(request: Request, env: FillEnv): Promise<Res
   }
 
   const now = (env.now ?? Date.now)();
-  if (!(await reserve(env.DB, budgetDay(now), NEURONS_PER_SUMMARY, env.budget ?? DEFAULT_DAILY_NEURONS))) {
+  if (!(await reserve(env.DB, budgetDay(now), neuronsFor(r), env.budget ?? DEFAULT_DAILY_NEURONS))) {
     const wait = secondsToReset(now);
     return new Response(JSON.stringify({ error: "daily AI limit reached", retry_after: wait }), {
       status: 429,
@@ -131,14 +137,14 @@ export async function handleSummary(request: Request, env: FillEnv): Promise<Res
     return ndjson(async (send) => {
       let sent = "";
       const text = await streamChat(env.AI!, model, chatInput(model, r, true), (t) => {
-        const part = summarySoFar(t);
+        const part = fitSummary(summarySoFar(t), r);
         const k = part ? JSON.stringify(part) : "";
         if (part && k !== sent) {
           sent = k;
           void send({ part });
         }
       });
-      const summary = parseSummary(text) ?? (await ask(env.AI!, model, r)); // once more, in JSON mode
+      const summary = fitSummary(parseSummary(text), r) ?? (await ask(env.AI!, model, r)); // once more, in JSON mode
       if (!summary) return send({ error: "summary failed: empty reply" });
       await env.MEDIA.put(key, JSON.stringify(summary), { httpMetadata: { contentType: "application/json" } });
       await send({ summary });
