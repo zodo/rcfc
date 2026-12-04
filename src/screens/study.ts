@@ -430,12 +430,16 @@ class Table {
     const p = this.pose(this.n + 1); // where the top card will lie
     const clear = await this.crossed.gather(lie, `translate(${p.x}px, ${p.y}px) rotate(${p.r}deg) scale(1)`);
     this.dealing = false;
-    if (this.el.isConnected) {
-      this.s.againThese(order);
-      this.shown = false; // the pile comes whole
-      this.next();
-    }
+    if (!this.el.isConnected) return clear();
+    // The stand-in stays over the real card until the real one's picture is there: a new image shows only
+    // once decoded (in Safari a few frames late), and the card without it looked like another card.
+    this.crossed.el.style.zIndex = "30";
+    this.s.againThese(order);
+    this.shown = false; // the pile comes whole
+    this.next();
+    await picturesShown(this.pile.querySelector(".flashcard"), 700);
     clear();
+    this.crossed.el.style.zIndex = "";
   }
 
   /** A card's face as the next card shown on top draws it (`show`), for a stand-in that becomes it unseen. */
@@ -1106,5 +1110,21 @@ class Table {
       return;
     }
     if (f.forward) this.sayUp(); // a card lying word side up says its word
+  }
+}
+
+/** Resolves once the pictures in `el` have their image and it is decoded, or after `ms` at most. */
+async function picturesShown(el: Element | null, ms: number): Promise<void> {
+  if (!el) return;
+  const end = performance.now() + ms;
+  const frame = () => new Promise((res) => requestAnimationFrame(res));
+  for (;;) {
+    const imgs = [...el.querySelectorAll<HTMLImageElement>(".pic img")];
+    if (imgs.every((i) => i.getAttribute("src"))) {
+      await Promise.race([Promise.all(imgs.map((i) => i.decode().catch(() => {}))), new Promise((res) => setTimeout(res, Math.max(0, end - performance.now())))]);
+      return;
+    }
+    if (performance.now() > end) return;
+    await frame();
   }
 }
