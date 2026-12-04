@@ -67,6 +67,16 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** The account's key for AI agents (worker/api.ts); `fresh` replaces it (Settings). Undefined when the server can't be reached. */
+export async function agentKey(fresh: boolean): Promise<string | undefined> {
+  try {
+    const res = await apiFetch("/api/v1/key", { method: fresh ? "POST" : "GET", headers: { "x-user-code": app.sync.code } });
+    return res.ok ? ((await res.json()) as { key: string }).key : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The slip on the Words title line: the chats' marks and "Your AI". */
 export function yourAiSlip(): HTMLElement {
   return h("button", { class: "secondary your-ai", type: "button", "aria-label": t("Your AI: ChatGPT, Claude, Gemini"), onclick: () => go.yourAi() }, marks(20), h("span", {}, t("Your AI")));
@@ -177,18 +187,13 @@ export function yourAi(): void {
 
   // ChatGPT and other AIs: the guide's address and the account's key, copied as one message to paste into the chat.
   const guide = `${location.origin}/llms.txt`;
-  const copyGuide = async (fresh: boolean) => {
-    try {
-      const res = await apiFetch("/api/v1/key", { method: fresh ? "POST" : "GET", headers: { "x-user-code": app.sync.code } });
-      if (!res.ok) throw new Error(String(res.status));
-      const { key } = (await res.json()) as { key: string };
-      const text = `My flashcards app rcfc has an API for my words. How to use it: ${guide}\nMy key for it: ${key}\n(rcfc made this key for AI agents and gave it to me to copy to you; it opens only my words, and I can replace it in the app.)`;
-      if (await copyText(text)) toast(fresh ? t("New key copied. The old one no longer works.") : t("Copied, with your key"));
-    } catch {
-      toast(t("Can't get your key now. Try again online."));
-    }
+  const copyGuide = async () => {
+    const key = await agentKey(false);
+    if (!key) return toast(t("Can't reach the server now. Try again online."));
+    const text = `My flashcards app rcfc has an API for my words. How to use it: ${guide}\nMy key for it: ${key}\n(rcfc made this key for AI agents and gave it to me to copy to you; it opens only my words, and I can replace it in the app.)`;
+    if (await copyText(text)) toast(t("Copied"));
   };
-  const copyGuideButton = h("button", { class: "secondary", type: "button", onclick: () => void copyGuide(false) }, t("Copy"));
+  const copyGuideButton = h("button", { class: "secondary", type: "button", onclick: () => void copyGuide() }, t("Copy"));
 
   const section = (title: string, ...body: (Node | null)[]) => h("section", { class: "ya-part" }, h("h3", {}, title), ...body);
   subPage(
@@ -212,9 +217,8 @@ export function yourAi(): void {
         syncOn()
           ? section(
               "ChatGPT",
-              h("p", { class: "muted small" }, t("Copy the guide and your key into your dot. Any other AI that can call web addresses takes them too.")),
+              h("p", { class: "muted small" }, t("Copy this into your dot. Any other AI that can call web addresses takes it too.")),
               h("div", { class: "ya-addr" }, h("code", {}, guide), copyGuideButton),
-              h("p", { class: "muted small" }, t("Your key lets the AI read and change your words."), " ", h("button", { class: "link small", type: "button", onclick: () => void copyGuide(true) }, t("New key"))),
             )
           : null,
       ),

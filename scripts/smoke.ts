@@ -814,7 +814,7 @@ async function run(s: Browser, url: string) {
   await s.js(`document.querySelector(".ya-conns .ya-part:last-child")?.scrollIntoView();`);
   await shot(s, "your-ai-other");
   await s.click(".ya-conns .ya-part:last-child .ya-addr button", "Copy");
-  await s.until("key copied", `document.body.textContent.includes("Copied, with your key")`);
+  await s.until("key copied", `document.body.textContent.includes("Copied")`);
   await s.until("the guide served", `fetch("/llms.txt").then((r) => r.text()).then((t) => t.includes("/api/v1/add_words"))`);
   await s.js(`history.back();`);
   await s.until("back on Words", `!document.querySelector(".ya") && document.querySelector("button.your-ai")`);

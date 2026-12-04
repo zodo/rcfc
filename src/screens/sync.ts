@@ -1,5 +1,6 @@
 // Sync UI: the code, pairing QR/link, joining another device's account.
 import { apiFetch } from "../api";
+import { agentKey } from "./yourai";
 import { renderSVG } from "uqr";
 import { app, sheet } from "../app";
 import { formatSyncCode, pairingLink, parseSyncCode } from "../domain/sync";
@@ -157,6 +158,8 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
     savedLine(),
     h("p", { class: "muted small" }, t("Whoever has this code can read and change your words, so keep it private.")),
     join,
+    // The key Your AI copies to ChatGPT's dot and other agents: a new one shuts out the old.
+    h("button", { class: "link small", type: "button", onclick: async () => toast((await agentKey(true)) ? t("New key made. AI agents with the old one can't reach your words any more.") : t("Can't reach the server now. Try again online.")) }, t("New key for AI agents")),
   );
   if (joinAsked) {
     joinAsked = false;
