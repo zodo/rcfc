@@ -124,7 +124,7 @@ describe("piles", () => {
     expect(s.rounds()).toBe(1);
     clock.advance(DAY);
     const next = await sitting(d);
-    expect(next.view().newAvailable()).toBe(20); // 10 new words, and 10 other sides of words learned before: the usual limits
+    expect(next.view().newAvailable()).toBe(10); // 10 a day, new words and other sides of words learned before together
   });
 
   it("deals every card due by the day's end at once, at most 30; the rest come first the next day", async () => {
@@ -137,6 +137,7 @@ describe("piles", () => {
     await newPerDay(d, 10);
     const s = await sitting(d);
     expect(deals(d).at(-1)!.deal).toBe(30);
+    expect(s.next()!.left).toBe(40); // and 10 new cards (here the other sides), never more
     expect(await run(s)).toHaveLength(30); // the other sides wait: one side of a word a day
     await s.closing;
     expect(s.moreCount()).toBe(0); // no new words: nothing more offered

@@ -21,7 +21,7 @@
 import type { Card, Collection } from "./collection";
 import { liesAs, type Lie } from "./cloze";
 import type { EntityId } from "./ids";
-import { newQueue, type DayClock } from "./newcards";
+import { introducedToday, newQueue, type DayClock } from "./newcards";
 import { studyDay } from "./rows";
 import { TARGET_RECALL } from "./scheduler";
 
@@ -192,8 +192,24 @@ export class PileView {
     return out.sort((a, b) => a.p - b.p);
   }
 
+  /**
+   * New cards that may be drawn now. A language's pile takes the day's limit
+   * once for both kinds together (new words, and the other side of words
+   * started before), so a day is at most DUE_MAX + the limit; newQueue gives
+   * each kind its own limit (30 + 10 + 10 = 50 cards).
+   */
   private newCards(): Card[] {
-    return newQueue(this.i.col, this.i.clock, this.i.newLimit, this.source, this.i.notCounted);
+    const { col, clock, newLimit, notCounted, pile } = this.i;
+    const queue = newQueue(col, clock, newLimit, this.source, notCounted);
+    if (this.i.wide || !pile.startsWith("lang:")) return queue;
+    const lang = pile.slice("lang:".length);
+    const used = introducedToday(col, clock, lang, notCounted);
+    // Taken in turns, an other side then a new word, so yesterday's words' other sides don't fill every place.
+    const seconds = queue.filter((c) => (col.cardsByNote.get(c.note_id) ?? []).some((id) => id !== c.id && col.cards.get(id)?.first_review_ts !== undefined));
+    const fresh = queue.filter((c) => !seconds.includes(c));
+    const mixed: Card[] = [];
+    for (let k = 0; k < Math.max(seconds.length, fresh.length); k++) mixed.push(...[seconds[k], fresh[k]].filter((c): c is Card => !!c));
+    return mixed.slice(0, Math.max(0, newLimit(lang) - used.words - used.second));
   }
 
   /** Wide: the pile today, one card per word not got right both ways from it, top first. */
