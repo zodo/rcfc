@@ -157,9 +157,8 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
     h("code", { class: "sync-code" }, formatSyncCode(sync.code)),
     savedLine(),
     h("p", { class: "muted small" }, t("Whoever has this code can read and change your words, so keep it private.")),
+    agentPart(),
     join,
-    // The key Your AI copies to ChatGPT's dot and other agents: a new one shuts out the old.
-    h("button", { class: "link small", type: "button", onclick: async () => toast((await agentKey(true)) ? t("New key made. AI agents with the old one can't reach your words any more.") : t("Can't reach the server now. Try again online.")) }, t("New key for AI agents")),
   );
   if (joinAsked) {
     joinAsked = false;
@@ -199,6 +198,36 @@ export function syncParts(): { status: HTMLElement; pairing: Node[]; code: HTMLE
     ],
     code,
   };
+}
+
+/** The key Your AI copies to ChatGPT's dot and other agents: what it is, and a new one (asked first) to shut out the old. */
+function agentPart(): HTMLElement {
+  const ask = () => {
+    const close = sheet(
+      t("New key for AI agents"),
+      t("Make a new key for AI agents?"),
+      h("p", {}, t("AI agents using the current key can't reach your words any more. To let one back in, copy it again from Words → Your AI.")),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "danger",
+          onclick: async () => {
+            close();
+            toast((await agentKey(true)) ? t("New key made. AI agents with the old one can't reach your words any more.") : t("Can't reach the server now. Try again online."));
+          },
+        },
+        t("Make a new key"),
+      ),
+      h("button", { type: "button", class: "secondary", onclick: () => close() }, t("Not now")),
+    );
+  };
+  return h(
+    "div",
+    { class: "stack agent-key" },
+    h("p", { class: "muted small" }, t("AI agents (your dot in ChatGPT) reach your words with a key of their own, copied from Words → Your AI. If one shouldn't any more, make a new key.")),
+    h("button", { class: "secondary", type: "button", onclick: ask }, t("New key for AI agents")),
+  );
 }
 
 let linked: string | null = null;
