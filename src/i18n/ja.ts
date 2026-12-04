@@ -37,6 +37,7 @@ const locale: Locale = {
     "pull the card down ↓": "カードを下に引く ↓",
     "turn it over first": "まず裏返して",
     "Let's talk about this word from my flashcards ({lang}):": "私の単語カード（{lang}）のこの単語について話しましょう：",
+    "Let's talk about this sentence from my flashcards ({lang}). The parts in [brackets] are what I'm practising:": "私の単語カード（{lang}）のこの文について話しましょう。[角かっこ]の部分が練習しているところです：",
     "Example: {text}": "例文：{text}",
     "My note: {text}": "メモ：{text}",
     "Say the example": "例文を読み上げる",

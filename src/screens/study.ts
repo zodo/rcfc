@@ -21,7 +21,7 @@
 import { app, errorText, fullScreen, go, hold, setKeys } from "../app";
 import type { Card, Note } from "../domain/collection";
 import type { ReviewPayload } from "../domain/events";
-import { clozeParts, gappedCloze, unbracket } from "../domain/cloze";
+import { clozeParts, gappedCloze, isCloze, unbracket } from "../domain/cloze";
 import { gapped } from "../domain/gap";
 import type { EntityId } from "../domain/ids";
 import { pileLabel } from "../domain/labels";
@@ -94,10 +94,13 @@ type Pocket = "edit" | "notes" | "share";
 function shareText(note: Note): string {
   const f = note.fields;
   const memo = [f.memo_target, f.memo_known].map((m) => m?.trim()).filter(Boolean);
+  const lang = langName(note.lang_pair.from);
+  // A sentence card keeps its brackets: they say what is practised.
+  const sentence = isCloze(f.front);
   return [
-    t("Let's talk about this word from my flashcards ({lang}):", { lang: langName(note.lang_pair.from) }),
+    sentence ? t("Let's talk about this sentence from my flashcards ({lang}). The parts in [brackets] are what I'm practising:", { lang }) : t("Let's talk about this word from my flashcards ({lang}):", { lang }),
     "",
-    `${unbracket(f.front)} — ${f.back}`,
+    `${sentence ? f.front : unbracket(f.front)} — ${f.back}`,
     f.example?.trim() ? t("Example: {text}", { text: f.example.trim() }) : null,
     ...memo.map((m) => t("My note: {text}", { text: m! })),
   ]

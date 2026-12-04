@@ -37,6 +37,7 @@ const locale: Locale = {
     "pull the card down ↓": "कार्ड को नीचे खींचें ↓",
     "turn it over first": "पहले इसे पलटें",
     "Let's talk about this word from my flashcards ({lang}):": "आइए मेरे फ़्लैशकार्ड ({lang}) के इस शब्द पर बात करें:",
+    "Let's talk about this sentence from my flashcards ({lang}). The parts in [brackets] are what I'm practising:": "आइए मेरे फ़्लैशकार्ड ({lang}) के इस वाक्य पर बात करें। [कोष्ठक] वाले हिस्से मेरे अभ्यास के लिए हैं:",
     "Example: {text}": "उदाहरण: {text}",
     "My note: {text}": "मेरा नोट: {text}",
     "Say the example": "उदाहरण सुनाएँ",

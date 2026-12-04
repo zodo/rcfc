@@ -37,6 +37,7 @@ const locale: Locale = {
     "pull the card down ↓": "把卡片往下拉 ↓",
     "turn it over first": "先把卡片翻过来",
     "Let's talk about this word from my flashcards ({lang}):": "我们来聊聊我的单词卡（{lang}）里的这个词：",
+    "Let's talk about this sentence from my flashcards ({lang}). The parts in [brackets] are what I'm practising:": "我们来聊聊我的单词卡（{lang}）里的这个句子。[方括号]里的部分是我在练习的：",
     "Example: {text}": "例句：{text}",
     "My note: {text}": "我的笔记：{text}",
     "Say the example": "朗读例句",

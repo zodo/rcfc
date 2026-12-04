@@ -41,6 +41,7 @@ const locale: Locale = {
     "pull the card down ↓": "потягніть картку вниз ↓",
     "turn it over first": "спершу переверніть",
     "Let's talk about this word from my flashcards ({lang}):": "Обговорімо це слово з моїх карток ({lang}):",
+    "Let's talk about this sentence from my flashcards ({lang}). The parts in [brackets] are what I'm practising:": "Обговорімо це речення з моїх карток ({lang}). Частини в [дужках] — те, що я треную:",
     "Example: {text}": "Приклад: {text}",
     "My note: {text}": "Моя нотатка: {text}",
     "Say the example": "Вимовити приклад",

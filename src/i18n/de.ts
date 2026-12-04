@@ -37,6 +37,7 @@ const locale: Locale = {
     "pull the card down ↓": "die Karte nach unten ziehen ↓",
     "turn it over first": "erst umdrehen",
     "Let's talk about this word from my flashcards ({lang}):": "Lass uns über dieses Wort aus meinen Karteikarten sprechen ({lang}):",
+    "Let's talk about this sentence from my flashcards ({lang}). The parts in [brackets] are what I'm practising:": "Lass uns über diesen Satz aus meinen Karteikarten sprechen ({lang}). Die Teile in [Klammern] übe ich:",
     "Example: {text}": "Beispiel: {text}",
     "My note: {text}": "Meine Notiz: {text}",
     "Say the example": "Beispiel vorlesen",
