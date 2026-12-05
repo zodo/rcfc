@@ -14,7 +14,7 @@ import { SketchNote } from "./sketch";
  */
 export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLElement {
   const img = h("img", { alt: "", decoding: "async" });
-  const el = h("div", { class: `pic tilt-${tilt}` }, img);
+  const el = h("div", { class: `pic tilt-${tilt}`, "data-pic": key, "data-paper": paper ? "1" : "" }, img);
   void app.pictures.view(key, paper).then((v) => {
     if (!v) return el.remove(); // offline and never downloaded
     dress(el, v, paper);
@@ -25,6 +25,8 @@ export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLE
 
 /** How a picture lies on the card: a cut-out sheet (dark mode), melted into the card, or a cut piece of its own paper. */
 function dress(el: HTMLElement, v: PictureView, paper: boolean): void {
+  el.classList.remove("on-sheet", "flat", "cut");
+  for (const k of ["left", "top", "right", "bottom"]) el.style.removeProperty(`--sheet-${k}`);
   if (v.sheet) {
     el.classList.add("on-sheet");
     // where the sheet lies in its transparent frame, for the shadow it casts while brought in (sketch.ts)
@@ -39,10 +41,24 @@ export async function cutoutReady(key: string, tilt: "l" | "r" = "l", paper = fa
   const img = h("img", { alt: "", decoding: "async" });
   img.src = v.url;
   await img.decode().catch(() => {});
-  const el = h("div", { class: `pic tilt-${tilt}` }, img);
+  const el = h("div", { class: `pic tilt-${tilt}`, "data-pic": key, "data-paper": paper ? "1" : "" }, img);
   dress(el, v, paper);
   return el;
 }
+
+// Light and dark show a picture differently (melted into the card / on its cream sheet): the pictures on the screen follow a switch at once.
+if (typeof matchMedia === "function")
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    for (const el of document.querySelectorAll<HTMLElement>(".pic[data-pic]")) {
+      const paper = !!el.dataset.paper;
+      void app.pictures.view(el.dataset.pic!, paper).then((v) => {
+        const img = el.querySelector("img");
+        if (!v || !img) return;
+        dress(el, v, paper);
+        img.src = v.url;
+      });
+    }
+  });
 
 /**
  * The picture of a card that has none yet (study): nothing until the queue
