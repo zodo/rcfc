@@ -6,9 +6,9 @@ import { SketchNote } from "./sketch";
 
 /**
  * A card picture. With a white paper background it blends into the card, so
- * only the drawn paper cut-outs and their shadows show; in dark mode its
- * background is transparent, the pieces glued onto the black card stock
- * (`lifted`); otherwise (or with `paper`: the card editor) it is a
+ * only the drawn paper cut-outs and their shadows show; in dark mode it is
+ * always a piece of dimmed cream paper glued onto the black card stock
+ * (`sheet`); otherwise (or with `paper`: the card editor) it is a
  * scissor-cut piece glued onto the card.
  */
 export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLElement {
@@ -16,7 +16,7 @@ export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLE
   const el = h("div", { class: `pic tilt-${tilt}` }, img);
   void app.pictures.view(key, paper).then((v) => {
     if (!v) return el.remove(); // offline and never downloaded
-    el.classList.add(v.lifted && !paper ? "lifted" : v.flat && !paper ? "flat" : "cut");
+    el.classList.add(v.flat && !paper ? "flat" : "cut");
     img.src = v.url;
   });
   return el;
@@ -29,7 +29,7 @@ export async function cutoutReady(key: string, tilt: "l" | "r" = "l", paper = fa
   const img = h("img", { alt: "", decoding: "async" });
   img.src = v.url;
   await img.decode().catch(() => {});
-  return h("div", { class: `pic tilt-${tilt} ${v.lifted && !paper ? "lifted" : v.flat && !paper ? "flat" : "cut"}` }, img);
+  return h("div", { class: `pic tilt-${tilt} ${v.flat && !paper ? "flat" : "cut"}` }, img);
 }
 
 /**

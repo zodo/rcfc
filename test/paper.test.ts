@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { flattenPaper, liftPieces } from "../src/domain/paper";
+import { flattenPaper } from "../src/domain/paper";
 
 const W = 192;
 const H = 128;
@@ -61,54 +61,5 @@ describe("flattenPaper", () => {
   it("leaves dark or coloured backgrounds alone", () => {
     expect(flattenPaper(photo(() => [60, 70, 80]), W, H)).toBe(false);
     expect(flattenPaper(photo(() => [240, 180, 120]), W, H)).toBe(false);
-  });
-});
-
-describe("liftPieces", () => {
-  /** White paper with a soft shadow on the left, a coloured piece, and a white piece ringed by a grey outline. */
-  function flat(): Uint8ClampedArray {
-    const px = new Uint8ClampedArray(W * H * 4);
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        let c = [255, 255, 255];
-        if (x >= 20 && x < 40 && y > 30 && y < 100) c = [200, 200, 200]; // drawn shadow
-        if (x > 50 && x < 90 && y > 35 && y < 95) c = [210, 100, 70]; // coloured piece
-        if (x > 110 && x < 160 && y > 35 && y < 95) c = x < 113 || x > 156 || y < 38 || y > 91 ? [90, 90, 90] : [252, 252, 252]; // white piece, outlined
-        px.set([...c, 255], (y * W + x) * 4);
-      }
-    return px;
-  }
-  const rgba = (px: Uint8ClampedArray, x: number, y: number) => Array.from(px.slice((y * W + x) * 4, (y * W + x) * 4 + 4));
-
-  it("makes white paper transparent, shadows black at their darkness, pieces opaque under the lamp", () => {
-    const px = flat();
-    liftPieces(px, W, H, 0.9);
-    expect(rgba(px, 5, 5)[3]).toBe(0); // paper
-    const s = rgba(px, 30, 64);
-    expect(s.slice(0, 3)).toEqual([0, 0, 0]);
-    expect(Math.abs(s[3] - 55)).toBeLessThanOrEqual(1); // 1 - 200/255
-    expect(rgba(px, 70, 64)).toEqual([189, 90, 63, 255]); // 0.9 × the piece
-    const w = rgba(px, 135, 64); // the white piece stays white paper
-    expect(w[3]).toBe(255);
-    expect(Math.min(...w.slice(0, 3))).toBeGreaterThan(220);
-  });
-
-  it("keeps a white gap enclosed by a piece, and lifts the grey line at a piece's outer edge", () => {
-    const px = new Uint8ClampedArray(W * H * 4);
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        let c = [255, 255, 255];
-        if (x === 39) c = [190, 190, 190]; // the grey line where the piece meets the paper
-        if (x >= 40 && x < 150 && y > 20 && y < 110) c = [212, 176, 72]; // a yellow piece
-        if (x >= 79 && x < 111 && y > 44 && y < 86) c = [236, 226, 200]; // the gap's light cut edge
-        if (x >= 80 && x < 110 && y > 45 && y < 85) c = x < 88 ? [215, 215, 215] : [255, 255, 255]; // a gap in it, shadowed on one side
-        px.set([...c, 255], (y * W + x) * 4);
-      }
-    liftPieces(px, W, H, 1);
-    expect(rgba(px, 100, 64)[3]).toBe(255); // enclosed white stays (it may be a white piece)
-    // the edge line reads as shadow, not a pale rim: over a black card at most half as bright as it was
-    const [er, , , ea] = rgba(px, 39, 64);
-    expect((er * ea) / 255).toBeLessThan(190 / 2);
-    expect(rgba(px, 60, 64)).toEqual([212, 176, 72, 255]); // the piece
   });
 });

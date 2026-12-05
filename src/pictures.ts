@@ -14,7 +14,7 @@ import { apiFetch } from "./api";
 import type { DraftPicture } from "./domain/cards";
 import type { AssetAttached } from "./domain/events";
 import type { EntityId } from "./domain/ids";
-import { flattenPaper, liftPieces } from "./domain/paper";
+import { flattenPaper } from "./domain/paper";
 import { takeLines, type PictureLine } from "./domain/pictures";
 import type { PicBlob, PicJob, Store } from "./store";
 import { helpersOn, ONLINE_EVENT } from "./online";
@@ -36,8 +36,8 @@ export interface PictureView {
   url: string;
   /** White paper background: blend into the card instead of framing it. */
   flat: boolean;
-  /** Dark mode: the background is already transparent (pieces glued onto black card stock). */
-  lifted?: boolean;
+  /** Dark mode: already on its dimmed sheet of cream paper, glued on as a cut piece. */
+  sheet?: boolean;
 }
 
 /** What a picture shows, known before the picture comes: the meaning, then the scene as it is written. */
@@ -448,9 +448,9 @@ export class Pictures {
     return this.prefetching;
   }
 
-  /** A stored picture as an object URL, downloading it first if needed; undefined if unavailable. `onPaper`: shown on its own piece of white paper, never lifted. */
+  /** A stored picture as an object URL, downloading it first if needed; undefined if unavailable. `onPaper`: shown on its own piece of paper, never blended into the card (dark mode always is). */
   async view(key: string, onPaper = false): Promise<PictureView | undefined> {
-    const dark = !onPaper && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
     const cached = this.urls.get(dark ? `dark:${key}` : key);
     if (cached) return cached;
     let b = await this.store.getPicBlob(key);
@@ -463,10 +463,10 @@ export class Pictures {
       b = await this.store.getPicBlob(key);
       if (!b) return undefined;
     }
-    if (dark && b.flat) {
-      const lifted = await browserLift(b.data, b.type);
-      if (lifted) {
-        const view = { url: URL.createObjectURL(lifted), flat: true, lifted: true };
+    if (dark) {
+      const sheet = await browserSheet(b.data, b.type);
+      if (sheet) {
+        const view = { url: URL.createObjectURL(sheet), flat: false, sheet: true };
         this.urls.set(`dark:${key}`, view);
         return view;
       }
@@ -477,21 +477,29 @@ export class Pictures {
   }
 }
 
-/** Dark mode: a flattened picture with its background made transparent (liftPieces), as a PNG; null if it can't be made. Kept in memory only. */
-async function browserLift(data: ArrayBuffer, type: string): Promise<Blob | null> {
+/**
+ * Dark mode: the picture multiplied onto cream paper (the light theme's cream
+ * side) at 80% brightness, as a JPEG; null if it can't be made. On black card
+ * stock it is glued on as a cut piece of paper under a dim light: a white
+ * sheet glared, and taking the white paper out (pieces lifted onto the black
+ * card) lost white pieces that met the paper with no line (Dec 2026). Kept in
+ * memory only.
+ */
+const SHEET = "#c8c3b6"; // #faf4e4 × 0.8
+async function browserSheet(data: ArrayBuffer, type: string): Promise<Blob | null> {
   if (typeof createImageBitmap === "undefined" || typeof document === "undefined") return null;
   try {
     const bmp = await createImageBitmap(new Blob([data], { type }));
     const c = document.createElement("canvas");
     c.width = bmp.width;
     c.height = bmp.height;
-    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = SHEET;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(bmp, 0, 0);
     bmp.close();
-    const img = ctx.getImageData(0, 0, c.width, c.height);
-    liftPieces(img.data, c.width, c.height);
-    ctx.putImageData(img, 0, 0);
-    return await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+    return await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
   } catch {
     return null;
   }
