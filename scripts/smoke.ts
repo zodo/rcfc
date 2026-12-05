@@ -560,7 +560,7 @@ async function run(s: Browser, url: string) {
     await s.until("next screen", `!document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden)")`);
   }
   if (!cloze) throw new Error("no reverse card with a blanked example among the first 6 cards");
-  await s.click("button[aria-label=Close]");
+  await s.click(".study-top .back");
   await s.until("home", `document.querySelector(".pile-name")`);
 
   await s.click("nav .nav-item", "Words");
@@ -611,7 +611,7 @@ async function run(s: Browser, url: string) {
       await s.until("more on the table", `document.querySelector(".flashcard:not(.leaving)") && !document.querySelector(".finish")`);
       continue;
     }
-    if ((await s.text(".study-top")).includes("New word")) {
+    if (await s.js<boolean>(`return !!document.querySelector(".flashcard:not(.leaving) .new-note");`)) {
       const w = await s.text(".flashcard:not(.leaving) .face.prompt");
       if (w !== fresh[2]) throw new Error(`first new word is "${w}", expected "${fresh[2]}"`);
       break;
@@ -622,7 +622,7 @@ async function run(s: Browser, url: string) {
   }
 
   log("a second language: picked on the Add screen, made with its first word; Words gets chips, the table a pile");
-  await s.click("button[aria-label=Close]");
+  await s.click(".study-top .back");
   await s.until("home", `document.querySelector(".pile-name")`);
   await s.click("nav .nav-item", "Words");
   if (await s.js<boolean>(`return !!document.querySelector(".lang-chips");`)) throw new Error("language chips with one language");
@@ -721,7 +721,7 @@ async function run(s: Browser, url: string) {
   await shot(s, "table-stickers");
   await s.click("button[aria-label='Study kitchen']");
   await s.until("studying kitchen", `document.querySelector(".flashcard") && !document.querySelector(".table")`);
-  await s.click("button[aria-label=Close]");
+  await s.click(".study-top .back");
   await s.until("home", `document.querySelector(".pile-name")`);
 
   log("the card editor's edges: same word, no picture, offline, a card left unsaved");
@@ -901,9 +901,9 @@ async function run(s: Browser, url: string) {
   await s.click(".select-info button.link", "Done");
   await s.click("nav .nav-item", "Study");
   await s.click("button[aria-label='Study big']");
-  await s.until("all 12 in the pile", `/\\b12 left|New word/.test(document.querySelector(".study-top")?.textContent ?? "")`);
+  await s.until("all 12 in the pile", `document.querySelector(".study")?.dataset.left === "12"`);
   await answerUntilDone(s, 3); // Got it, Got it, Got it: each turned over under the pile, none crosswise
-  await s.until("still 12, none crosswise", `/\\b12 left|New word/.test(document.querySelector(".study-top")?.textContent ?? "") && !document.querySelector(".crossed .cross-sheet")`);
+  await s.until("still 12, none crosswise", `document.querySelector(".study")?.dataset.left === "12" && !document.querySelector(".crossed .cross-sheet")`);
   await answerUntilDone(s, 24); // both sides gone through: crosswise once a word is done
   await s.until("crosswise under the pile", `document.querySelectorAll(".crossed .cross-sheet").length >= 2`);
   await s.js(`await new Promise((r) => setTimeout(r, 800));`); // the last one slides in
@@ -918,7 +918,7 @@ async function run(s: Browser, url: string) {
   await s.until("put off, still on the finish", `!document.querySelector(".code-slip") && document.querySelector(".finish")`);
   await s.click(".finish .cross-tap");
   await s.until("today's cards again", `!document.querySelector(".finish") && document.querySelector(".flashcard:not(.leaving)")`);
-  await s.click("button[aria-label=Close]");
+  await s.click(".study-top .back");
 
   log("a sentence card: words tapped in the pencil copy under it are cut out, the example place goes; Words shows it from near its blank");
   await s.until("the table", `document.querySelector("nav .nav-item")`);

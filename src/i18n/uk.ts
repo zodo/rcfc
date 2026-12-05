@@ -47,7 +47,6 @@ const locale: Locale = {
     "Example: {text}": "Приклад: {text}",
     "My note: {text}": "Моя нотатка: {text}",
     "Say the example": "Вимовити приклад",
-    Close: "Закрити",
     "Nothing due": "На сьогодні нічого",
     "Bonus done": "Бонус пройдено",
     "Done for today": "На сьогодні все",
@@ -314,7 +313,6 @@ const locale: Locale = {
       many: "натисніть — сьогоднішні {n} ще раз",
       other: "натисніть — сьогоднішні {n} ще раз",
     },
-    "{n} left": { one: "лишилася {n}", few: "лишилося {n}", many: "лишилося {n}", other: "лишилося {n}" },
     "Stickers for {n} words": { one: "Стікери для {n} слова", few: "Стікери для {n} слів", many: "Стікери для {n} слів", other: "Стікери для {n} слова" },
     'Delete the sticker "{sticker}"? It comes off its {n} words; the words stay.': {
       one: "Видалити стікер «{sticker}»? Він зніметься з {n} слова; саме слово залишиться.",

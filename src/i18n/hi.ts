@@ -43,7 +43,6 @@ const locale: Locale = {
     "Example: {text}": "उदाहरण: {text}",
     "My note: {text}": "मेरा नोट: {text}",
     "Say the example": "उदाहरण सुनाएँ",
-    Close: "बंद करें",
     "Nothing due": "आज कुछ बाकी नहीं",
     "Bonus done": "बोनस पूरा",
     "Done for today": "आज के लिए हो गया",
@@ -305,7 +304,6 @@ const locale: Locale = {
     "tap for {n} more": { other: "{n} और के लिए टैप करें" },
     "Today's {n} cards again": { one: "आज का कार्ड फिर से", other: "आज के {n} कार्ड फिर से" },
     "tap for today's {n} cards again": { one: "आज का कार्ड फिर से देखने के लिए टैप करें", other: "आज के {n} कार्ड फिर से देखने के लिए टैप करें" },
-    "{n} left": { other: "{n} बाकी" },
     "Stickers for {n} words": { one: "{n} शब्द के स्टिकर", other: "{n} शब्दों के स्टिकर" },
     'Delete the sticker "{sticker}"? It comes off its {n} words; the words stay.': {
       one: "स्टिकर “{sticker}” मिटाएँ? यह अपने {n} शब्द से हट जाएगा; शब्द रहेगा।",

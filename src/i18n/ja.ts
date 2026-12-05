@@ -43,7 +43,6 @@ const locale: Locale = {
     "Example: {text}": "例文：{text}",
     "My note: {text}": "メモ：{text}",
     "Say the example": "例文を読み上げる",
-    Close: "閉じる",
     "Nothing due": "今日の分はありません",
     "Bonus done": "ボーナス完了",
     "Done for today": "今日はここまで",
@@ -305,7 +304,6 @@ const locale: Locale = {
     "tap for {n} more": { other: "タップであと {n} 枚" },
     "Today's {n} cards again": { other: "今日の {n} 枚をもう一度" },
     "tap for today's {n} cards again": { other: "タップで今日の {n} 枚をもう一度" },
-    "{n} left": { other: "残り {n} 枚" },
     "Stickers for {n} words": { other: "{n} 個の単語のシール" },
     'Delete the sticker "{sticker}"? It comes off its {n} words; the words stay.': {
       other: "シール「{sticker}」を削除しますか？{n} 個の単語からはがれますが、単語は残ります。",

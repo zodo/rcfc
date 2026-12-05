@@ -1199,9 +1199,37 @@ header.top.sub .back svg {
   width: 15px;
   height: 15px;
 }
-.recall {
-  min-width: 38px;
-  text-align: right;
+/* back to the table: a bare chevron, as on the screens reached from a tab (subPage) */
+.study-top .icon.back {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-left: -10px;
+  background: none;
+  box-shadow: none;
+  color: var(--on-table);
+}
+.study-top .icon.back svg {
+  width: 24px;
+  height: 24px;
+}
+/* the pile's name as the table shows it: a language printed, a sticker on its paper */
+.study-pile {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.study-lang {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 22px;
+  color: var(--on-table);
+}
+.study-pile .sticker {
+  font-size: 17px;
+  padding: 3px 12px 5px;
 }
 .study-top-end {
   display: flex;
@@ -1661,6 +1689,16 @@ header.top.sub .back svg {
   top: 34px;
   left: 0;
   right: 0;
+}
+/* a word never studied before: a pencil note in the prompt side's corner */
+.new-note {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  font-size: 14px;
+  color: var(--muted);
+  transform: rotate(-4deg);
+  pointer-events: none;
 }
 /* the user's own note on a side, in pencil */
 .side .memo {

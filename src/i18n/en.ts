@@ -7,7 +7,6 @@ const locale: Locale = {
     "tap for {n} more": { other: "tap for {n} more" },
     "Today's {n} cards again": { one: "Today's card again", other: "Today's {n} again" },
     "tap for today's {n} cards again": { one: "tap for today's card again", other: "tap for today's {n} again" },
-    "{n} left": { other: "{n} left" },
     "Stickers for {n} words": { one: "Stickers for {n} word", other: "Stickers for {n} words" },
     'Delete the sticker "{sticker}"? It comes off its {n} words; the words stay.': {
       one: 'Delete the sticker "{sticker}"? It comes off its {n} word; the word stays.',

@@ -43,7 +43,6 @@ const locale: Locale = {
     "Example: {text}": "Beispiel: {text}",
     "My note: {text}": "Meine Notiz: {text}",
     "Say the example": "Beispiel vorlesen",
-    Close: "Schließen",
     "Nothing due": "Nichts fällig",
     "Bonus done": "Bonus geschafft",
     "Done for today": "Für heute fertig",
@@ -305,7 +304,6 @@ const locale: Locale = {
     "tap for {n} more": { other: "tippen für {n} mehr" },
     "Today's {n} cards again": { one: "Die heutige Karte nochmal", other: "Die heutigen {n} nochmal" },
     "tap for today's {n} cards again": { one: "tippen für die heutige Karte nochmal", other: "tippen für die heutigen {n} nochmal" },
-    "{n} left": { other: "noch {n}" },
     "Stickers for {n} words": { one: "Sticker für {n} Wort", other: "Sticker für {n} Wörter" },
     'Delete the sticker "{sticker}"? It comes off its {n} words; the words stay.': {
       one: "Den Sticker „{sticker}“ löschen? Er geht von seinem {n} Wort ab; das Wort bleibt.",

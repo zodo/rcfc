@@ -42,6 +42,7 @@ import { cardShadow } from "../ui/shadow";
 import { notesOpen, openNotes } from "../ui/notes";
 import { EDGE, Turn } from "../ui/turn";
 import { languages, lastLanguage, rememberLanguage } from "./languages";
+import { stickerTag } from "./stickers";
 import { t, tn } from "../i18n/i18n";
 import { refreshStatuses } from "../statuses";
 
@@ -111,7 +112,7 @@ function shareText(note: Note): string {
 /** The undo scrap's arrow, drawn in pencil: back round to the left. */
 const ICON_UNDO = '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M9.6 9.4 C13.4 6.1 20.6 5.6 23.9 10.2 C26.6 14.1 24.3 19.3 18.2 19.6" /><path d="M8.9 4.3 L9.4 9.8 L14.8 9.1" /></svg>';
 
-const ICON_CLOSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 
 /** Study a pile: a sticker's (`label:7`), or a language's ("es"; default: the last one studied). */
 export async function study(want?: string): Promise<void> {
@@ -198,6 +199,16 @@ function faces(card: Card, note: Note, picTilt: "l" | "r", covered = false): Fac
   return { front, back, answer, say, forward };
 }
 
+/**
+ * The pile's name in the top bar, as the table shows it: a language printed on
+ * the table, a sticker on its own coloured paper (the band round its bundle).
+ */
+function pileName(s: StudySession): HTMLElement {
+  const l = s.label !== undefined ? app.store.col.liveLabel(s.label) : undefined;
+  if (l) return h("div", { class: "study-pile" }, stickerTag(l));
+  return h("div", { class: "study-pile" }, h("span", { class: "study-lang" }, s.lang ? langName(s.lang) : ""));
+}
+
 /** The study screen: the pile, the top card and the buttons, kept while cards come and go. */
 class Table {
   readonly el: HTMLElement;
@@ -205,8 +216,6 @@ class Table {
   private readonly pileShadow = h("div", { class: "pile-shadow" });
   /** Today's cards from this pile, crosswise under it. */
   private readonly crossed: Crossed;
-  private readonly status: HTMLElement;
-  private readonly recall: HTMLElement;
   private readonly controls: HTMLElement;
   /** Cards shown so far; card number i lies at pose(i). */
   private n = -1;
@@ -225,10 +234,8 @@ class Table {
   private instant?: number;
 
   constructor(private s: StudySession) {
-    const close = h("button", { class: "icon", "aria-label": t("Close"), onclick: () => go.home() });
-    close.innerHTML = ICON_CLOSE;
-    this.status = h("span", { class: "small" });
-    this.recall = h("span", { class: "small recall" });
+    const back = h("button", { class: "icon back", "aria-label": t("Back"), onclick: () => go.home() });
+    back.innerHTML = ICON_BACK;
     this.undoBtn = h("button", { class: "undo-scrap off", type: "button", "aria-label": t("Take back the last card"), title: t("Take back the last card"), tabindex: "-1", onclick: () => void this.undo() });
     this.undoBtn.innerHTML = ICON_UNDO;
     this.pile = h("div", { class: "pile" }, this.pileShadow);
@@ -239,7 +246,7 @@ class Table {
       "section",
       { class: "study" },
       h("div", { class: "glow", "data-light": "-3" }),
-      h("div", { class: "study-top" }, close, this.status, h("div", { class: "study-top-end" }, this.recall, this.undoBtn, autoReadScrap((on) => on && this.sayUp?.()))),
+      h("div", { class: "study-top" }, back, pileName(s), h("div", { class: "study-top-end" }, this.undoBtn, autoReadScrap((on) => on && this.sayUp?.()))),
       this.pile,
       this.controls,
     );
@@ -344,8 +351,7 @@ class Table {
     this.left = 0;
     this.sayUp = null;
     this.syncPile();
-    this.status.textContent = "";
-    this.recall.textContent = "";
+    delete this.el.dataset.left;
     this.showUndo(s.canUndo());
     const fresh = s.answered > 0; // finished just now: the check is drawn in, the cards move over
     // Today's words known now or no longer, written down for the Claude connector.
@@ -661,13 +667,13 @@ class Table {
     void app.summaries.ahead([card.id, ...coming]); // and their notes
     this.left = left;
     this.showUndo(s.canUndo());
-    this.status.textContent = pick.kind === "new" ? t("New word") : tn(left, "{n} left");
-    this.recall.textContent = pick.p !== undefined ? `recall ${(pick.p * 100).toFixed(0)}%` : "";
+    this.el.dataset.left = String(left); // for the smoke test: the pile's thickness shows it
     // The top card was the peeked one in most cases; otherwise it takes that spot anyway.
     this.pile.querySelector(`.under[data-i="${this.n}"]`)?.remove();
     this.peekId = null;
 
     const f = faces(card, note, this.n % 2 ? "r" : "l");
+    if (pick.kind === "new") f.front.append(h("div", { class: "new-note" }, t("New word")));
     const thrown = throws();
     for (const dir of [-1, 1, 2] as Dir[]) if ((thrown[NOTE[dir].name] ?? 0) < LEARN) f.back.append(h("div", { class: `note ${NOTE[dir].side}`, "aria-hidden": "true" }, NOTE[dir].text()));
     /** Not learnt yet: the card bounces with its pencil note when it turns, as when the tab is tapped. */
