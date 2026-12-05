@@ -73,6 +73,21 @@ impl Rwkv {
         Ok(self.rt.predict(&rows(data)?))
     }
 
+    /// Per pair of rows (a review, then a prediction row for the same card at a
+    /// later time; `reviews` and `later` the same length): P(recall) at that
+    /// later time had the review been answered first. Does not change state.
+    #[wasm_bindgen(js_name = whatIf)]
+    pub fn what_if(&self, reviews: &[f64], later: &[f64]) -> Result<Vec<f64>, JsError> {
+        let (rs, ls) = (rows(reviews)?, rows(later)?);
+        if rs.len() != ls.len() {
+            return Err(JsError::new("whatIf: reviews and later rows differ in number"));
+        }
+        rs.iter()
+            .zip(&ls)
+            .map(|(r, l)| self.rt.what_if(r, l).map_err(|e| JsError::new(&e)))
+            .collect()
+    }
+
     /// Like `process` without the pre-answer predictions: half the work. For replay.
     pub fn apply(&mut self, data: &[f64]) -> Result<(), JsError> {
         for r in rows(data)? {

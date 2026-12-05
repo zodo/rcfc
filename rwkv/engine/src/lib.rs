@@ -114,6 +114,20 @@ impl Runtime {
             .collect()
     }
 
+    /// P(recall) at `later` had `review` (same card) been answered first.
+    /// Changes nothing: the review moves copies of the features and of the
+    /// states it touches. For weighing how much a review now would help.
+    pub fn what_if(&self, review: &ReviewInput, later: &ReviewInput) -> Result<f64, String> {
+        let mut features = self.features.clone();
+        let (_, answer, ids) = features.process_features(review)?;
+        let (_, next) = self.weights.forward(&answer, self.current(ids));
+        let (query, later_ids) = features.predict_features(later);
+        if later_ids != ids {
+            return Err("what_if: the review and the later query are for different cards".into());
+        }
+        Ok(self.weights.forward(&query, std::array::from_fn(|m| Some(&next[m]))).0)
+    }
+
     pub fn reviews_processed(&self) -> u64 {
         self.reviews
     }
