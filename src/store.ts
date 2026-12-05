@@ -208,7 +208,7 @@ export class Store {
   }
 
   /** Record an answer (from `pile`, if any) and feed it to RWKV. Returns the pre-answer P(recall). */
-  async answer(card: Card, rating: ReviewPayload["rating"], durationMs: number, pile?: string): Promise<number> {
+  async answer(card: Card, rating: ReviewPayload["rating"], durationMs: number, pile?: string, drawnP?: number): Promise<number> {
     const note = this.col.notes.get(card.note_id)!;
     const deck = this.col.decks.get(note.deck_id)!;
     const ev = this.factory.make<Review>("review", {
@@ -220,6 +220,7 @@ export class Store {
       duration_ms: Math.round(durationMs),
       tz_offset_min: this.tz(),
       ...(pile === undefined ? {} : { pile }),
+      ...(drawnP === undefined ? {} : { p: Math.round(drawnP * 1000) / 1000 }),
     });
     await this.db.events.add(ev);
     this.col.apply(ev);

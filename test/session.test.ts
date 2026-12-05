@@ -45,7 +45,7 @@ describe("piles", () => {
     expect(s.next()!.left).toBe(10);
     expect(await run(s)).toHaveLength(10);
     expect(s.next()).toBeNull();
-    expect(deals(d)).toEqual([{ deal: 0, more: 0, all: 0, rounds: 0 }]); // no due cards: new words come within the day's limit
+    expect(deals(d)).toEqual([{ deal: 0, more: 0, moreDue: 0, all: 0, rounds: 0 }]); // no due cards: new words come within the day's limit
     // Opening it again the same day deals nothing new.
     expect((await sitting(d)).next()).toBeNull();
     expect(deals(d)).toHaveLength(1);
@@ -137,15 +137,15 @@ describe("piles", () => {
     await newPerDay(d, 10);
     const s = await sitting(d);
     expect(deals(d).at(-1)!.deal).toBe(30);
-    expect(s.next()!.left).toBe(40); // and 10 new cards (here the other sides), never more
-    expect(await run(s)).toHaveLength(30); // the other sides wait: one side of a word a day
+    expect(s.next()!.left).toBe(30); // the other sides (new) wait for a day their words aren't due
+    expect(await run(s)).toHaveLength(30);
     await s.closing;
-    expect(s.moreCount()).toBe(0); // no new words: nothing more offered
+    expect(s.moreCount()).toBe(10); // the due cards that didn't fit today come with more
     clock.advance(DAY);
     expect((await sitting(d)).next()!.left).toBeGreaterThanOrEqual(10);
   });
 
-  it("finished is finished: a card turning due later in the day waits for tomorrow", async () => {
+  it("finished is finished: a card turning due later in the day waits for tomorrow, or for more", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
     await d.deck(10);
@@ -162,7 +162,10 @@ describe("piles", () => {
     d.store.preds.set(strong[0].id, 0.5);
     const later = new StudySession(d.store, ES); // no fresh predictions: the one set above stands
     expect(later.next()).toBeNull();
-    expect(later.moreCount()).toBe(0);
+    expect(later.moreCount()).toBe(1); // offered by more: due cards past the deal first
+    await later.more();
+    expect(later.next()!.pick.card).toBe(strong[0].id);
+    expect(deals(d).at(-1)).toMatchObject({ more: 0, moreDue: 1, rounds: 1 });
   });
 
   it("a word added after the pile is finished joins it", async () => {
@@ -231,7 +234,7 @@ describe("piles", () => {
     expect(t.next()!.pick).toMatchObject({ card: first, kind: "again" });
   });
 
-  it("deals one side of a word a day", async () => {
+  it("both sides of a word due: the other side comes when nothing else is left", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
     await d.deck(3);
@@ -241,21 +244,24 @@ describe("piles", () => {
     clock.advance(20 * DAY); // both faces of every word are due now
     const s = await sitting(d);
     const order = await run(s);
-    await s.closing; // recorded that it ran out
-    // One side per word: the other one's answer was just on screen.
-    expect(order).toHaveLength(3);
-    expect(new Set(order.map((w) => w.replace("'", ""))).size).toBe(3);
-    // The pile ran out with slots unused: it stays finished today, and more finds nothing.
+    // The fake model doesn't raise a side once its other side is answered (the real one does): all six come, one side of each word first.
+    expect(order).toHaveLength(6);
+    expect(new Set(order.slice(0, 3).map((w) => w.replace("'", ""))).size).toBe(3);
     clock.advance(2 * HOUR);
-    const later = await sitting(d);
-    expect(later.view().left()).toBe(0);
-    expect(later.next()).toBeNull();
-    expect(later.moreCount()).toBe(0);
-    // The other sides come the next day.
+    expect((await sitting(d)).next()).toBeNull();
+  });
+
+  it("a side never seen waits for a day its other side is neither answered nor due", async () => {
+    const clock = new Clock();
+    const d = await Device.open(clock);
+    await d.deck(3);
+    await run(await sitting(d)); // forward faces learned today
     clock.advance(DAY);
-    const next = await run(await sitting(d));
-    expect(next).toHaveLength(3);
-    for (const w of next) expect(order).not.toContain(w);
+    const s = await sitting(d);
+    // The forward faces aren't due yet: the reverse ones come as new cards.
+    expect(s.view().newAvailable()).toBe(3);
+    clock.advance(20 * DAY); // the forward faces are due: their reverse sides wait
+    expect((await sitting(d)).view().newAvailable()).toBe(0);
   });
 
   it("cards under the top keep the colour their edge showed", async () => {
@@ -288,7 +294,7 @@ describe("piles", () => {
     expect(seen.size).toBe(2); // the pile went from white sides to cream ones
   });
 
-  it("a spot that showed white gets a white card, even when a cream one became needier", async () => {
+  it("a spot that showed a colour gets a card of that colour, even when another one became needier", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
     await d.deck(8);
@@ -299,12 +305,13 @@ describe("piles", () => {
     const s = await sitting(d);
     const top = s.next()!.pick.card;
     const faces = s.faces(4);
-    expect(faces).toEqual(["forward", "forward", "forward", "forward"]);
-    const cream = s.source().find((c) => c.template === "reverse" && ![top, s.peek()].includes(c.id))!;
-    d.store.preds.set(cream.id, 0.01); // now the neediest card of all
+    const other = faces[1] === "forward" ? "reverse" : "forward";
+    const others = s.source().filter((c) => c.template === other && ![top, s.peek()].includes(c.id));
+    d.store.preds.set(others[0].id, 0.01); // now the hardest card of all
+    d.store.preds.set(others[1].id, 0.89); // and the easiest due one
     await s.answer(d.store.col.cards.get(top)!, 3, 1000);
     s.next();
-    expect(d.store.col.cards.get(s.peek()!)!.template).toBe("forward"); // spot 2 showed white
+    expect(d.store.col.cards.get(s.peek()!)!.template).toBe(faces[1]); // spot 2 showed its colour
   });
 
   it("Again, these N goes through exactly the same cards once more", async () => {
@@ -357,8 +364,10 @@ describe("piles", () => {
     expect(d.store.col.reviews.map((r) => r.payload.rating)).toEqual([4, 4, 1, 1]);
     clock.advance(18 * HOUR); // forgotten again: due (fake engine: P = 0.9 after half a day)
     const order = await run(await sitting(d));
-    expect(order.slice(0, 2)).toEqual(["palabra 0", "palabra 9"]); // due first, then the word asked for
-    expect(order).not.toContain("palabra 0'"); // its other face waits (twin gap)
+    expect(order[1]).toBe("palabra 9"); // the word asked for: first among new words, spread after the first due card
+    expect(order.filter((w) => w.startsWith("palabra 0"))).toHaveLength(2); // both studied faces due (the fake model doesn't raise the other one)
+    expect(order.indexOf("palabra 0'") - order.indexOf("palabra 0")).not.toBe(1);
+    expect(order.indexOf("palabra 0") - order.indexOf("palabra 0'")).not.toBe(1);
   });
 
   it("the table shows the pile before it is dealt, and study starts with the card it showed", async () => {
@@ -372,7 +381,7 @@ describe("piles", () => {
     expect(edges).toHaveLength(9);
     expect(deals(d)).toEqual([]); // looking deals nothing
     const s = await sitting(d);
-    expect(deals(d)).toEqual([{ deal: 0, more: 0, all: 0, rounds: 0 }]);
+    expect(deals(d)).toEqual([{ deal: 0, more: 0, moreDue: 0, all: 0, rounds: 0 }]);
     expect(s.next()!.pick.card).toBe(shown.pick.card);
     expect(s.faces(4)).toEqual(edges.slice(0, 4)); // the study screen shows fewer edges, same colours
     expect(new StudySession(d.store, ES).faces(9)).toEqual(edges); // and the table's deeper ones stay
@@ -420,7 +429,7 @@ describe("piles", () => {
     clock.advance(DAY);
     // Yesterday, as an older app recorded it: "more" on the pair's pile.
     await d.store.append([d.store.factory.make<PileDealt>("pile_dealt", { pile: "lang:es>en", day, n: 5, more: true })]);
-    expect(deals(d)).toEqual([{ deal: 0, more: 5, all: 0, rounds: 1 }]);
+    expect(deals(d)).toEqual([{ deal: 0, more: 5, moreDue: 0, all: 0, rounds: 1 }]);
   });
 
   it("two devices dealing the same day offline count the deal once", async () => {
@@ -429,7 +438,7 @@ describe("piles", () => {
     const day = new StudySession(d.store, ES).view().today;
     await d.store.append([d.store.factory.make<PileDealt>("pile_dealt", { pile: "lang:es", day, n: 3, more: false })]);
     await d.store.append([d.store.factory.make<PileDealt>("pile_dealt", { pile: "lang:es>en", day, n: 2, more: false })]);
-    expect(deals(d)).toEqual([{ deal: 3, more: 0, all: 0, rounds: 0 }]);
+    expect(deals(d)).toEqual([{ deal: 3, more: 0, moreDue: 0, all: 0, rounds: 0 }]);
   });
 
 });

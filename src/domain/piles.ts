@@ -7,19 +7,26 @@
 //    within the day's limit. Done is done: cards turning due later wait for
 //    tomorrow; words added today join, as new words.
 // 2. The deal fixes how many due cards, not which: a card is chosen when
-//    drawn, the one in the pile's words that needs the user most right then.
+//    drawn: the hardest due card when the pile can carry it at the user's
+//    usual first-try success (`usualSuccess`), else the easiest, so they take
+//    turns; past the deal's size the cards in the middle wait. New words
+//    spread through.
+//    (Dec 2026: weakest first had a batch of just-met words fill a whole pile
+//    at 46% right; scripts/sim-piles.ts compares the rules.)
 // 3. A seen card stays fixed. Again tucks it under its pile (it waits there,
 //    past the rollover too, until answered right); the top card and the one
 //    peeked under it are fixed by the session (src/session.ts).
 // 4. Got it or Easy puts the card in the done tray for the day, in every pile.
-// 5. One card per word: a language's pile deals one side of a word a day (its
-//    answer shows the other side's); a sticker's pile is every word, both
-//    sides: Got it on one side turns the card over under the pile.
+// 5. One card per word: a word's other side, once studied, is weighed by the
+//    model, which already raises it after one side is answered; a side never
+//    seen waits for a day its other side wasn't answered. A sticker's pile is
+//    every word, both sides: Got it on one side turns the card over under it.
 //
 // Everything here is derived from the log, so it syncs. Pure: a function of
 // the folded collection, predictions and a clock.
 import type { Card, Collection } from "./collection";
 import { liesAs, type Lie } from "./cloze";
+import type { Review } from "./events";
 import type { EntityId } from "./ids";
 import { introducedToday, newQueue, type DayClock } from "./newcards";
 import { studyDay } from "./rows";
@@ -60,6 +67,43 @@ function doneFromPile(col: Collection, pile: string, rolloverHour: number, since
     out.set(day, set);
   }
   return out;
+}
+
+/** Days of first answers `usualSuccess` looks back on. */
+const USUAL_DAYS = 30;
+const usualCache = new WeakMap<Collection, { reviews: number; day: number; value: number }>();
+
+/**
+ * The user's usual first-try success: of studied cards' first answers of the
+ * day in language piles over the last 30 days, the share answered right, as if
+ * 20 more had gone at the target recall (so a new user starts there). The
+ * pile picks hard or easy cards to go about this well.
+ */
+export function usualSuccess(col: Collection, clock: DayClock): number {
+  const day = today(clock);
+  const hit = usualCache.get(col);
+  if (hit && hit.reviews === col.reviews.length && hit.day === day) return hit.value;
+  // Walking back, the rating left per card and day is that day's first answer.
+  const first = new Map<string, number>();
+  for (let i = col.reviews.length - 1; i >= 0; i--) {
+    const r = col.reviews[i];
+    const { card_id: id, tz_offset_min: tz, pile } = r.payload;
+    const d = studyDay(r.ts, tz, clock.rolloverHour);
+    if (d < day - USUAL_DAYS - 1) break;
+    if (d < day - USUAL_DAYS || !pile?.startsWith("lang:")) continue;
+    const since = col.cards.get(id)?.first_review_ts;
+    if (since !== undefined && studyDay(since, tz, clock.rolloverHour) === d) continue; // a new word that day
+    first.set(`${id}:${d}`, r.payload.rating);
+  }
+  let n = 0;
+  let ok = 0;
+  for (const rating of first.values()) {
+    n++;
+    if (rating >= 2) ok++;
+  }
+  const value = (ok + 20 * TARGET_RECALL) / (n + 20);
+  usualCache.set(col, { reviews: col.reviews.length, day, value });
+  return value;
 }
 
 export interface PileInput {
@@ -105,6 +149,8 @@ export class PileView {
   /** Today's due cards: dealt, or held when the pile ran out (`pile_dealt.closed`). */
   private readonly slots?: number;
   private readonly doneToday = new Set<EntityId>();
+  /** First answers today from this pile: studied cards (how many, the P(recall) they were drawn with) and new words. */
+  private readonly firstToday = { due: 0, p: 0, fresh: 0, seen: new Set<EntityId>() };
   /** The pile's words, without cards tucked under other piles. */
   private readonly source: readonly Card[];
   /** Wide: today's order, one card per word left (its side up), top first. */
@@ -116,7 +162,7 @@ export class PileView {
     this.today = today(clock);
     const d = col.deals.get(pile)?.get(this.today);
     this.dealt = !!d;
-    if (d) this.slots = d.closed ? d.closed.n : d.deal;
+    if (d) this.slots = d.closed ? d.closed.n + d.moreDue - d.closed.moreDue : d.deal + d.moreDue;
     this.completed = doneFromPile(col, pile, clock.rolloverHour, this.today).get(this.today) ?? new Set();
     const tucked: Card[] = [];
     for (const c of i.wide ? [] : this.source) {
@@ -125,6 +171,24 @@ export class PileView {
       else if (c.last_rating! >= 2 && this.dayOf(c.last_review_ts) === this.today) this.doneToday.add(c.id);
     }
     tucked.sort((a, b) => a.last_review_ts! - b.last_review_ts!);
+    if (!i.wide) {
+      // Walking back, the answer left per card is its first one today.
+      const first = new Map<EntityId, Review["payload"]>();
+      for (let k = col.reviews.length - 1; k >= 0; k--) {
+        const r = col.reviews[k];
+        const day = this.dayOf(r.ts);
+        if (day < this.today - 1) break;
+        if (day === this.today && r.payload.pile === pile) first.set(r.payload.card_id, r.payload);
+      }
+      for (const [id, r] of first) {
+        this.firstToday.seen.add(id);
+        if (this.newToday(id)) this.firstToday.fresh++;
+        else {
+          this.firstToday.due++;
+          this.firstToday.p += r.p ?? (r.rating >= 2 ? 1 : 0); // older answers carry no P: how it went
+        }
+      }
+    }
     for (const c of tucked) {
       this.waiting.add(c.id);
       (this.dayOf(c.last_review_ts!) < this.today ? this.carried : this.againToday).push(c.id);
@@ -262,16 +326,30 @@ export class PileView {
     return c ? this.draw(c.id, c.reviews > 0 ? "due" : "new") : null;
   }
 
-  /** Due cards that could be drawn now, one side of a word a day. */
+  /** Due cards that could be drawn now. */
   private dueAvailable(): number {
-    return this.dueCards().filter((d) => !this.twinToday(d.card)).length;
+    return this.dueCards().length;
   }
 
-  /** New words that could be drawn now, within the day's limit, one side of a word a day. */
+  /** Due cards past today's deal, which "more" deals first. */
+  dueBeyond(): number {
+    if (this.i.wide) return 0;
+    return Math.max(0, this.dueAvailable() - this.dueSlots());
+  }
+
+  /** New words that could be drawn now, within the day's limit, never a side whose other side is answered or due today. */
   newAvailable(): number {
     if (this.i.wide) return 0;
-    return this.newCards().filter((c) => !this.twinToday(c)).length;
+    return this.newCards().filter((c) => this.newFree(c)).length;
   }
+
+  /** A side never seen waits for a day its word's other side is neither answered nor due: their answers show each other. */
+  private newFree(c: Card): boolean {
+    if (this.twinToday(c)) return false;
+    this.dueNotes ??= new Set(this.dueCards().map((d) => d.card.note_id));
+    return !this.dueNotes.has(c.note_id);
+  }
+  private dueNotes?: Set<EntityId>;
 
   /** Whether the word's other side was answered today (in any pile): its answer was this side's. */
   private twinToday(c: Card): boolean {
@@ -285,7 +363,7 @@ export class PileView {
   /**
    * The next card under the `visible` ones (the top card, the one peeked under
    * it). Order: cards carried over from an earlier day, then cards chosen now
-   * (due ones weakest first, then new words), then cards tucked under today.
+   * (`choose`), then cards tucked under today.
    * With `face`, the card must lie that side up (its spot already showed that
    * colour), unless no card of that colour is left.
    */
@@ -302,15 +380,16 @@ export class PileView {
     if (carried !== undefined) return this.draw(carried, "again");
     // Cards on screen already chosen: due ones take due slots, new ones the day's new words.
     const fresh = visible.filter((id) => !this.waiting.has(id)).map((id) => this.i.col.cards.get(id)!);
-    const dueRoom = this.dueSlots() - fresh.filter((c) => c.reviews > 0).length > 0;
-    const newRoom = this.newAvailable() - fresh.filter((c) => c.reviews === 0).length > 0;
-    if (dueRoom || newRoom) {
+    const dueRoom = this.dueSlots() - fresh.filter((c) => c.reviews > 0).length;
+    const newRoom = this.newAvailable() - fresh.filter((c) => c.reviews === 0).length;
+    if (dueRoom > 0 || newRoom > 0) {
       const notes = new Set(visible.map((id) => this.i.col.cards.get(id)?.note_id));
       const avoid = this.i.avoid;
-      // Words on top of other piles only when nothing else is left.
-      for (const spare of avoid?.size ? [true, false] : [false]) {
-        const free = (c: Card) => !vis.has(c.id) && !notes.has(c.note_id) && fits(c) && !(spare && avoid!.has(c.note_id));
-        const chosen = this.choose(free, dueRoom, newRoom);
+      // Words on top of other piles, and sides whose other side was answered today (its answer showed this one), only when nothing else is left.
+      const spared = (c: Card) => !!avoid?.has(c.note_id) || this.twinToday(c);
+      for (const spare of [true, false]) {
+        const free = (c: Card) => !vis.has(c.id) && !notes.has(c.note_id) && fits(c) && !(spare && spared(c));
+        const chosen = this.choose(free, dueRoom, newRoom, fresh);
         if (chosen) return chosen;
       }
     }
@@ -318,12 +397,31 @@ export class PileView {
     return again === undefined ? null : this.draw(again, "again");
   }
 
-  /** A card chosen now: due ones weakest first, then new words, never a side whose other side was answered today. */
-  private choose(free: (c: Card) => boolean, dueRoom: boolean, newRoom: boolean): Draw | null {
-    const due = dueRoom && this.dueCards().find((d) => free(d.card) && !this.twinToday(d.card));
-    if (due) return { card: due.card.id, kind: "due", p: due.p };
-    const fresh = newRoom && this.newCards().find((c) => free(c) && !this.twinToday(c));
-    return fresh ? { card: fresh.id, kind: "new" } : null;
+  /**
+   * A card chosen now, `dueRoom` due cards and `newRoom` new words still to
+   * go: new words spread evenly among the due cards; a due card is the
+   * hardest when the pile can carry it, the P(recall)s of today's cards from
+   * it averaging the user's usual first-try success (`usualSuccess`; or the
+   * median due card's when that is lower: due cards are all under the target
+   * recall, and with none above the aim the hardest would never fit),
+   * else the easiest. So a pile starts easy, hard and easy cards take turns,
+   * and past the deal's size the cards in the middle wait.
+   */
+  private choose(free: (c: Card) => boolean, dueRoom: number, newRoom: number, onScreen: readonly Card[] = []): Draw | null {
+    const due = dueRoom > 0 ? this.dueCards().filter((d) => free(d.card)) : [];
+    const fresh = newRoom > 0 ? this.newCards().find((c) => free(c) && this.newFree(c)) : undefined;
+    // Today's first answers, and the cards on screen above this one (drawn, not answered yet).
+    const shown = onScreen.filter((c) => c.reviews > 0 && !this.firstToday.seen.has(c.id));
+    const dueDone = this.firstToday.due + shown.length;
+    const drawn = this.firstToday.p + shown.reduce((a, c) => a + (this.i.preds.get(c.id) ?? usualSuccess(this.i.col, this.i.clock)), 0);
+    const newDone = this.firstToday.fresh + onScreen.filter((c) => c.reviews === 0).length;
+    const dueLeft = Math.min(dueRoom, due.length);
+    // Even spread: a new word while fewer of today's new words than of its due cards have gone.
+    const takeNew = fresh && (!dueLeft || newDone * (dueDone + dueLeft) < dueDone * (newDone + newRoom));
+    if (takeNew || !dueLeft) return fresh ? { card: fresh.id, kind: "new" } : null;
+    const usual = Math.min(usualSuccess(this.i.col, this.i.clock), due[Math.floor(due.length / 2)].p);
+    const d = (drawn + due[0].p) / (dueDone + 1) >= usual ? due[0] : due[due.length - 1];
+    return { card: d.card.id, kind: "due", p: d.p };
   }
 
   private draw(id: EntityId, kind: DrawKind): Draw {

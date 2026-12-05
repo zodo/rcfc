@@ -69,9 +69,9 @@ export class StudySession {
   }
 
   /**
-   * The pile as it lies today. A language's pile is the schedule: due words
-   * weakest first, then new words within the day's limit, as many as its size,
-   * one side of a word a day. A sticker's pile is outside it: every word of the
+   * The pile as it lies today. A language's pile is the schedule: due words,
+   * hard and easy in turns, and new words within the day's limit spread among
+   * them (src/domain/piles.ts `choose`). A sticker's pile is outside it: every word of the
    * sticker, both sides, hardest first (src/domain/piles.ts `wide`); its new
    * words don't count toward the language's limit. `asking`: as if
    * "more" were asked now (a language's pile may go MORE new words past today's limit).
@@ -164,8 +164,8 @@ export class StudySession {
     if (!this.screen.top && this.screen.under) [this.screen.top, this.screen.under] = [this.screen.under, null];
   }
 
-  private async deal(day: number, n: number, more: boolean, all = false): Promise<void> {
-    await this.store.append([this.store.factory.make<PileDealt>("pile_dealt", all ? { pile: this.pile, day, n, more, all } : { pile: this.pile, day, n, more })]);
+  private async deal(day: number, n: number, more: boolean, all = false, due = 0): Promise<void> {
+    await this.store.append([this.store.factory.make<PileDealt>("pile_dealt", { pile: this.pile, day, n, more, ...(all ? { all } : {}), ...(due ? { due } : {}) })]);
   }
 
   /** Recording that the pile ran out (`pile_dealt.closed`), while it is being written. */
@@ -251,7 +251,7 @@ export class StudySession {
 
   /** Record an answer. If this throws, nothing was saved and the card can be rated again. */
   async answer(card: Card, rating: ReviewPayload["rating"], durationMs: number): Promise<void> {
-    await this.store.answer(card, rating, durationMs, this.pile);
+    await this.store.answer(card, rating, durationMs, this.pile, card.reviews > 0 ? this.store.preds.get(card.id) : undefined);
     this.answered++;
     if (!this.sitting.includes(card.id)) this.sitting.push(card.id);
     this.recent.push(card.id);
@@ -263,31 +263,39 @@ export class StudySession {
     } else if (this.screen.top?.card === card.id) this.screen.top = null;
   }
 
-  /** After an answer: resolves once the answered card's prediction is fresh. */
+  /** After an answer: resolves once the answered card's prediction, and its word's other side's, are fresh. */
   async refresh(card: Card): Promise<void> {
     const { store } = this;
-    // The answered card's prediction must be fresh before the next draw; others
-    // refresh in the background (recently answered + stalest).
-    await store.predict([card]);
+    // The answered card's prediction must be fresh before the next draw, and the
+    // other side's (an answer raises it: whether it is still due today);
+    // others refresh in the background (recently answered + stalest).
+    const twins = (store.col.cardsByNote.get(card.note_id) ?? []).filter((id) => id !== card.id).map((id) => store.col.cards.get(id)!);
+    await store.predict([card, ...twins.filter((c) => c?.reviews > 0)]);
     const hot = this.recent.map((id) => store.col.cards.get(id)!).filter(Boolean);
     void store.predict([...hot, ...store.stalest(this.source(), REFRESH)]);
   }
 
   /**
-   * New words "more" would deal now, past the day's limit (0 = none left). Only
-   * new words: due cards are all dealt in the morning, and those turning due
-   * later wait for tomorrow. A sticker's pile is all its words.
+   * What "more" would deal now (0 = nothing left): first due cards that
+   * didn't fit today's deal, then new words past the day's limit. A sticker's
+   * pile is all its words.
    */
-  moreCount(): number {
-    if (this.label !== undefined) return 0;
-    return Math.min(MORE, this.view(true).newAvailable());
+  private moreParts(): { due: number; fresh: number } {
+    if (this.label !== undefined) return { due: 0, fresh: 0 };
+    const due = Math.min(MORE, this.view().dueBeyond());
+    return { due, fresh: Math.min(MORE - due, this.view(true).newAvailable()) };
   }
 
-  /** Deal "more" onto the pile: raises today's new-word limit by what it deals. */
+  moreCount(): number {
+    const { due, fresh } = this.moreParts();
+    return due + fresh;
+  }
+
+  /** Deal "more" onto the pile: due cards past today's deal, then new words past today's limit. */
   async more(): Promise<void> {
     this.screen.again = null;
-    const n = this.moreCount();
-    if (n > 0) await this.deal(this.view().today, n, true);
+    const { due, fresh } = this.moreParts();
+    if (due + fresh > 0) await this.deal(this.view().today, due + fresh, true, false, due);
   }
 
   /** Whether Got it on this card turns it over under the pile instead of putting it crosswise (a sticker's, its other side still to go). */

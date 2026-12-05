@@ -91,7 +91,10 @@ export interface Label {
 /** A pile's deals on one study day: the deal (largest, if devices dealt it twice offline) and "more" added on top. */
 export interface DayDeal {
   deal: number;
+  /** New words "more" dealt past the day's limit. */
   more: number;
+  /** Due cards "more" dealt past the day's deal. */
+  moreDue: number;
   /** The part of `more` dealt by "All N" (which doesn't grow the next deal, unlike "10 more"). */
   all: number;
   /** When the latest "All N" was dealt. */
@@ -99,7 +102,7 @@ export interface DayDeal {
   /** How many times more was dealt ("10 more", a handful, "All N"): the bonus check's ×N. */
   rounds: number;
   /** The pile ran out holding `n` cards, when `more` had been dealt (`pile_dealt.closed`). */
-  closed?: { n: number; more: number };
+  closed?: { n: number; more: number; moreDue: number };
 }
 
 export const DEFAULT_PRESET: Omit<Preset, "preset_id"> = {
@@ -241,10 +244,12 @@ export class Collection {
         const pile = pileKey(e.payload.pile);
         const days = this.deals.get(pile) ?? new Map<number, DayDeal>();
         this.deals.set(pile, days);
-        const d = days.get(day) ?? { deal: 0, more: 0, all: 0, rounds: 0 };
-        if (e.payload.closed) d.closed = { n, more: d.more };
+        const d = days.get(day) ?? { deal: 0, more: 0, moreDue: 0, all: 0, rounds: 0 };
+        if (e.payload.closed) d.closed = { n, more: d.more, moreDue: d.moreDue };
         else if (more) {
-          d.more += n;
+          const due = Math.min(n, Math.max(0, e.payload.due ?? 0));
+          d.moreDue += due;
+          d.more += n - due;
           d.rounds++;
           if (e.payload.all) {
             d.all += n;

@@ -135,6 +135,8 @@ export interface ReviewPayload {
   tz_offset_min: number;
   /** The pile it was answered from (src/domain/piles.ts); absent when answered elsewhere (e.g. "I know"). */
   pile?: string;
+  /** P(recall) by the study day's end the pile drew it with (studied cards): how hard the pile's cards were meant to be. */
+  p?: number;
 }
 
 /**
@@ -147,6 +149,8 @@ export interface PileDealtPayload {
   day: number;
   n: number;
   more: boolean;
+  /** "More": how many of `n` are due cards that didn't fit the day's deal; the rest are new words (missing: all new words). */
+  due?: number;
   /** "All N" on a sticker pile: every word once more. Unlike "10 more" it doesn't grow tomorrow's deal. */
   all?: boolean;
   /**
