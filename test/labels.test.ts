@@ -193,7 +193,8 @@ describe("sticker piles", () => {
     expect(await run(es, 2)).toEqual(["palabra 0", "palabra 1"]);
     const s = await sticker(d, "kitchen", w.es);
     await s.start();
-    expect(await run(s)).toEqual(["palabra 0'", "palabra 1'", "palabra 2", "palabra 0", "palabra 2'", "palabra 1"]);
+    // The untouched words in turns, then the cards under the pile, oldest first.
+    expect(await run(s)).toEqual(["palabra 0'", "palabra 1'", "palabra 2", "palabra 0", "palabra 1", "palabra 2'"]);
     expect(s.next()).toBeNull();
     clock.advance(DAY);
     const next = await sticker(d, "kitchen", []);
@@ -201,22 +202,21 @@ describe("sticker piles", () => {
     expect(await run(next)).toHaveLength(6);
   });
 
-  it("a card back under the pile comes up again among the untouched words once it's off the screen", async () => {
+  it("cards under the pile come up only once every untouched word has, oldest first", async () => {
     const d = await Device.open();
     const w = await words(d, 6);
     const s = await sticker(d, "kitchen", w.es);
     await s.start();
     const order = await run(s);
-    expect(order.slice(0, 4)).toEqual(["palabra 0", "palabra 1", "palabra 0'", "palabra 1'"]);
-    expect(order).toHaveLength(12);
-    // A miss comes back before the last untouched word.
+    expect(order).toEqual(["palabra 0", "palabra 1", "palabra 2", "palabra 3", "palabra 4", "palabra 5", "palabra 0'", "palabra 1'", "palabra 2'", "palabra 3'", "palabra 4'", "palabra 5'"]);
+    // A miss waits under the pile until the last untouched word, then comes before the sides turned over after it.
     const d2 = await Device.open();
     const w2 = await words(d2, 6);
     const s2 = await sticker(d2, "kitchen", w2.es);
     await s2.start();
     let missed = false;
-    const order2 = await run(s2, 200, (name) => (name === "palabra 0" && !missed ? ((missed = true), 1) : 3));
-    expect(order2.indexOf("palabra 0", 1)).toBeLessThan(order2.indexOf("palabra 5"));
+    const order2 = await run(s2, 200, (name) => (name === "palabra 3" && !missed ? ((missed = true), 1) : 3));
+    expect(order2.slice(6)).toEqual(["palabra 0'", "palabra 1'", "palabra 2'", "palabra 3", "palabra 4'", "palabra 5'", "palabra 3'"]);
   });
 
   it("today's cards gathered up again leave the crosswise ones as they are answered", async () => {

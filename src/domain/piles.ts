@@ -21,12 +21,14 @@
 //    model, which already raises it after one side is answered; a side never
 //    seen waits for a day its other side wasn't answered. A sticker's pile is
 //    every word, both sides: Got it on one side turns the card over under it.
-//    Its order is the same hard-and-easy turns, over every card it holds: the
-//    untouched words and the cards under it alike (one back under the pile can
-//    come up again once it's off the screen); a side never seen counts as hard
-//    as such first answers usually go (`firstTrySuccess`).
+//    Its untouched words go in the same hard-and-easy turns; a side never
+//    seen counts as hard as such first answers usually go (`firstTrySuccess`).
+//    Cards under it (Again, or turned over by Got it) come up only once every
+//    untouched word has, oldest first, as from under a real pile.
 //    (Dec 2026, scripts/sim-sticker.ts: hardest first opened with runs of
-//    misses; new words first met a fresh batch all at once.)
+//    misses; new words first met a fresh batch all at once. Cards under it
+//    drawn among the untouched ones came back 1-3 cards later: a miss was the
+//    hardest, a turned-over side the easiest.)
 //
 // Everything here is derived from the log, so it syncs. Pure: a function of
 // the folded collection, predictions and a clock.
@@ -205,8 +207,10 @@ export class PileView {
   private readonly firstToday = { due: 0, p: 0, fresh: 0, seen: new Set<EntityId>() };
   /** The pile's words, without cards tucked under other piles. */
   private readonly source: readonly Card[];
-  /** Wide: today's cards, one per word left (its side up). */
+  /** Wide: today's cards, one per word left (its side up): the untouched words, then the cards under it, oldest first. */
   private order?: Card[];
+  /** Wide: the untouched words' cards in `order`. */
+  private untouched = new Set<EntityId>();
   /** Wide: today's answers from this pile, and the P(recall)s they were drawn with. */
   private wideDrawn = { n: 0, p: 0 };
 
@@ -368,15 +372,16 @@ export class PileView {
     }
     fresh.sort((a, b) => a.key - b.key || a.face - b.face);
     under.sort((a, b) => a.ts - b.ts);
+    this.untouched = new Set(fresh.map((f) => f.card.id));
     this.order = [...fresh.map((f) => f.card), ...under.map((u) => u.card)];
     return this.order;
   }
 
   /**
-   * Wide: the next card under the visible ones, from every card the pile holds
-   * (untouched words, and cards under it once off the screen): the hardest
-   * when the pile can carry it, today's answers from it and the cards on
-   * screen averaging the user's usual first-try success, else the easiest.
+   * Wide: the next card under the visible ones. From the untouched words: the
+   * hardest when the pile can carry it, today's answers from it and the cards
+   * on screen averaging the user's usual first-try success, else the easiest.
+   * Once none is left, the card longest under the pile.
    * Words on top of other piles only when nothing else is left.
    */
   private wideNext(visible: readonly EntityId[], face?: Lie): Draw | null {
@@ -388,7 +393,10 @@ export class PileView {
     if (!cards.length) return null;
     const free = (c: Card) => !avoid?.has(c.note_id);
     const lies = (c: Card) => !face || liesAs(c.template) === face;
-    const pool = [(c: Card) => free(c) && lies(c), free, lies].map((f) => cards.filter(f)).find((l) => l.length) ?? cards;
+    const fresh = cards.filter((c) => this.untouched.has(c.id));
+    const from = fresh.length ? fresh : cards;
+    const pool = [(c: Card) => free(c) && lies(c), free, lies].map((f) => from.filter(f)).find((l) => l.length) ?? from;
+    if (!fresh.length) return this.draw(pool[0].id, pool[0].reviews > 0 ? "due" : "new");
     const p = new Map(pool.map((c) => [c.id, this.wideP(c)]));
     // Ties: white side first, then the pile's order.
     const rank = (a: Card, b: Card) => (a.template === "forward" ? 0 : 1) - (b.template === "forward" ? 0 : 1) || order.indexOf(a) - order.indexOf(b);
