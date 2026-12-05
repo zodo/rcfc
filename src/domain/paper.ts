@@ -377,3 +377,109 @@ export function flattenPaper(px: Uint8ClampedArray, w: number, h: number): boole
     }
   return true;
 }
+
+// Dark mode: the picture on a sheet of cream paper, trimmed to the drawing.
+
+/** The drawing on a flattened picture, and the paper to add beside it so it sits centred. */
+export interface SheetCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Extra paper on the left / right (px of the picture), so a symmetric drawing sits on its mirror line. */
+  left: number;
+  right: number;
+}
+
+/** Paper: lighter than this (darkest channel) is empty paper; JPEG noise and the faintest shadow edge included. */
+const INK_BELOW = 236;
+/** A piece, not a drawn shadow: shadows are light and grey. */
+const PIECE_SAT = 24;
+const PIECE_DARK = 150;
+/** A drawing counts as symmetric when its mirror line mirrors this share of its pieces… */
+const SYMMETRIC = 0.8;
+/** …and at least this much more than the middle of its box does. */
+const SYMMETRY_GAIN = 0.05;
+/** The mirror line is looked for within this share of the drawing's width of its middle. */
+const MIRROR_RANGE = 0.2;
+
+/**
+ * Pure: where the drawing is on a flattened picture (white paper), for
+ * trimming its sheet: the box of rows and columns with enough ink (drawn
+ * shadows count), and, when the drawing is symmetric left to right (a person
+ * facing you, an egg), the paper to add on one side so its mirror line is the
+ * sheet's middle. The mirror line is found from the pieces only (not the
+ * light grey shadows the model draws to one side), on a quarter-size mask.
+ * A centre of mass was tried first: a white piece (a book's open page)
+ * weighs nothing, and the sheet got a fifth of its width in extra paper.
+ * Null when there is nothing to trim to.
+ */
+export function sheetCrop(px: Uint8ClampedArray, w: number, h: number): SheetCrop | null {
+  const rows = new Uint32Array(h);
+  const cols = new Uint32Array(w);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      if (Math.min(px[p], px[p + 1], px[p + 2]) < INK_BELOW) {
+        rows[y]++;
+        cols[x]++;
+      }
+    }
+  const span = (a: Uint32Array, n: number, min: number): [number, number] => {
+    let s = 0;
+    let e = n - 1;
+    while (s < n && a[s] < min) s++;
+    while (e > s && a[e] < min) e--;
+    return [s, e];
+  };
+  const [y0, y1] = span(rows, h, Math.max(3, w * 0.004));
+  const [x0, x1] = span(cols, w, Math.max(3, h * 0.004));
+  if (x1 - x0 < 16 || y1 - y0 < 16) return null;
+
+  const S = 4;
+  const gw = Math.ceil(w / S);
+  const gh = Math.ceil(h / S);
+  const mask = new Uint8Array(gw * gh);
+  let total = 0;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const p = (y * w + x) * 4;
+      const lo = Math.min(px[p], px[p + 1], px[p + 2]);
+      const sat = Math.max(px[p], px[p + 1], px[p + 2]) - lo;
+      if (lo < INK_BELOW && (sat > PIECE_SAT || lo < PIECE_DARK)) {
+        const g = ((y / S) | 0) * gw + ((x / S) | 0);
+        if (!mask[g]) {
+          mask[g] = 1;
+          total++;
+        }
+      }
+    }
+  const bw = x1 - x0 + 1;
+  const mid = (x0 + x1) / 2;
+  /** Share of the pieces whose mirror image across x = a is a piece too. */
+  const score = (a: number): number => {
+    if (!total) return 0;
+    let hit = 0;
+    const ga = a / S;
+    for (let gy = 0; gy < gh; gy++)
+      for (let gx = 0; gx < gw; gx++) {
+        if (!mask[gy * gw + gx]) continue;
+        const mx = Math.round(2 * ga - gx);
+        if (mx >= 0 && mx < gw && mask[gy * gw + mx]) hit++;
+      }
+    return hit / total;
+  };
+  const atMid = score(mid);
+  let best = mid;
+  let bestScore = atMid;
+  for (let a = mid - bw * MIRROR_RANGE; a <= mid + bw * MIRROR_RANGE; a += 2) {
+    const s = score(a);
+    if (s > bestScore) {
+      bestScore = s;
+      best = a;
+    }
+  }
+  const cx = bestScore >= SYMMETRIC && bestScore - atMid >= SYMMETRY_GAIN ? best : mid;
+  const extra = Math.round(Math.abs(cx - mid) * 2);
+  return { x: x0, y: y0, w: bw, h: y1 - y0 + 1, left: cx < mid ? extra : 0, right: cx < mid ? 0 : extra };
+}

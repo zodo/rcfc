@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { flattenPaper } from "../src/domain/paper";
+import { flattenPaper, sheetCrop } from "../src/domain/paper";
 
 const W = 192;
 const H = 128;
@@ -61,5 +61,42 @@ describe("flattenPaper", () => {
   it("leaves dark or coloured backgrounds alone", () => {
     expect(flattenPaper(photo(() => [60, 70, 80]), W, H)).toBe(false);
     expect(flattenPaper(photo(() => [240, 180, 120]), W, H)).toBe(false);
+  });
+});
+
+describe("sheetCrop", () => {
+  /** White paper with whatever `draw` paints. */
+  function paper(draw: (x: number, y: number) => number[] | null): Uint8ClampedArray {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px.set([...(draw(x, y) ?? [255, 255, 255]), 255], (y * W + x) * 4);
+    return px;
+  }
+
+  it("trims to the drawing, its drawn shadow included", () => {
+    const px = paper((x, y) => (x >= 40 && x < 80 && y >= 30 && y < 90 ? [200, 80, 60] : x >= 80 && x < 86 && y >= 34 && y < 94 ? [200, 200, 200] : null));
+    const c = sheetCrop(px, W, H)!;
+    expect([c.x, c.y, c.x + c.w, c.y + c.h]).toEqual([40, 30, 86, 94]);
+  });
+
+  it("adds paper on one side so a symmetric drawing sits on its mirror line, not counting its shadow", () => {
+    // a symmetric figure (a head over wider shoulders) around x = 70, its grey shadow falling 16 px to the right
+    const figure = (x: number, y: number) => (y >= 20 && y < 50 && Math.abs(x - 70) < 12) || (y >= 50 && y < 110 && Math.abs(x - 70) < 30);
+    const px = paper((x, y) => (figure(x, y) ? [210, 120, 60] : figure(x - 16, y) ? [205, 205, 205] : null));
+    const c = sheetCrop(px, W, H)!;
+    expect(c.x + c.w).toBe(116);
+    expect(c.right).toBe(0);
+    // the middle of the sheet, extra paper included, is the figure's (to the quarter-size mask and the 2 px search step)
+    expect(Math.abs((c.x - c.left + c.x + c.w) / 2 - 70)).toBeLessThanOrEqual(4);
+  });
+
+  it("leaves a drawing that isn't symmetric centred on its box", () => {
+    // an L: no line mirrors it well
+    const px = paper((x, y) => ((x >= 30 && x < 50 && y >= 20 && y < 110) || (x >= 30 && x < 150 && y >= 90 && y < 110) ? [60, 90, 160] : null));
+    const c = sheetCrop(px, W, H)!;
+    expect([c.left, c.right]).toEqual([0, 0]);
+  });
+
+  it("finds nothing on blank paper", () => {
+    expect(sheetCrop(paper(() => null), W, H)).toBeNull();
   });
 });

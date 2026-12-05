@@ -1982,13 +1982,18 @@ header.top.sub .back svg {
 .pic.cut.tilt-r {
   transform: rotate(1.4deg);
 }
-@media (prefers-color-scheme: dark) {
-  .pic.cut {
-    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.55)) drop-shadow(0 4px 7px rgb(0 0 0 / 0.45));
-  }
-}
 .pic.cut img {
   clip-path: polygon(0.6% 1.8%, 22% 0.4%, 47% 1.4%, 71% 0%, 99.2% 1.2%, 100% 34%, 99.1% 68%, 99.7% 98.6%, 74% 99.6%, 51% 98.4%, 26% 100%, 0.4% 98.9%, 1.2% 66%, 0% 33%);
+}
+/* Dark mode: a sheet of dimmed cream paper trimmed to the drawing, already cut
+   out on a transparent frame (src/pictures.ts browserSheet), so its shadow
+   follows the sheet. */
+.pic.sheet {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.55)) drop-shadow(0 4px 7px rgb(0 0 0 / 0.45));
+  transform: rotate(-1.2deg);
+}
+.pic.sheet.tilt-r {
+  transform: rotate(1.4deg);
 }
 @keyframes pic-pulse {
   50% {
@@ -2749,7 +2754,8 @@ header.top.sub .back svg {
 }
 .sk-shadow {
   position: absolute;
-  inset: 0;
+  /* under the sheet only, where a dark-mode sheet lies in its frame */
+  inset: var(--sheet-top, 0) var(--sheet-right, 0) var(--sheet-bottom, 0) var(--sheet-left, 0);
   pointer-events: none;
 }
 .sk-shadow::before {

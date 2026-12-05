@@ -1,14 +1,15 @@
 // A card's picture, pasted on: shared by study, the card editor and lists.
 import { app } from "../app";
 import type { EntityId } from "../domain/ids";
+import type { PictureView } from "../pictures";
 import { h } from "./h";
 import { SketchNote } from "./sketch";
 
 /**
  * A card picture. With a white paper background it blends into the card, so
  * only the drawn paper cut-outs and their shadows show; in dark mode it is
- * always a piece of dimmed cream paper glued onto the black card stock
- * (`sheet`); otherwise (or with `paper`: the card editor) it is a
+ * always a sheet of dimmed cream paper trimmed to the drawing, already cut
+ * out (`sheet`); otherwise (or with `paper`: the card editor) it is a
  * scissor-cut piece glued onto the card.
  */
 export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLElement {
@@ -16,10 +17,19 @@ export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLE
   const el = h("div", { class: `pic tilt-${tilt}` }, img);
   void app.pictures.view(key, paper).then((v) => {
     if (!v) return el.remove(); // offline and never downloaded
-    el.classList.add(v.flat && !paper ? "flat" : "cut");
+    dress(el, v, paper);
     img.src = v.url;
   });
   return el;
+}
+
+/** How a picture lies on the card: a cut-out sheet (dark mode), melted into the card, or a cut piece of its own paper. */
+function dress(el: HTMLElement, v: PictureView, paper: boolean): void {
+  if (v.sheet) {
+    el.classList.add("sheet");
+    // where the sheet lies in its transparent frame, for the shadow it casts while brought in (sketch.ts)
+    for (const [k, n] of Object.entries(v.sheet)) el.style.setProperty(`--sheet-${k}`, `${n}%`);
+  } else el.classList.add(v.flat && !paper ? "flat" : "cut");
 }
 
 /** A card picture once its image is ready to show (for gluing it on); null if it can't be had. `paper`: always on its piece of paper. */
@@ -29,7 +39,9 @@ export async function cutoutReady(key: string, tilt: "l" | "r" = "l", paper = fa
   const img = h("img", { alt: "", decoding: "async" });
   img.src = v.url;
   await img.decode().catch(() => {});
-  return h("div", { class: `pic tilt-${tilt} ${v.flat && !paper ? "flat" : "cut"}` }, img);
+  const el = h("div", { class: `pic tilt-${tilt}` }, img);
+  dress(el, v, paper);
+  return el;
 }
 
 /**

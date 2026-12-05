@@ -14,7 +14,7 @@ import { apiFetch } from "./api";
 import type { DraftPicture } from "./domain/cards";
 import type { AssetAttached } from "./domain/events";
 import type { EntityId } from "./domain/ids";
-import { flattenPaper } from "./domain/paper";
+import { flattenPaper, sheetCrop } from "./domain/paper";
 import { takeLines, type PictureLine } from "./domain/pictures";
 import type { PicBlob, PicJob, Store } from "./store";
 import { helpersOn, ONLINE_EVENT } from "./online";
@@ -36,8 +36,16 @@ export interface PictureView {
   url: string;
   /** White paper background: blend into the card instead of framing it. */
   flat: boolean;
-  /** Dark mode: already on its dimmed sheet of cream paper, glued on as a cut piece. */
-  sheet?: boolean;
+  /** Dark mode: already on its dimmed sheet of cream paper, cut out, on a transparent frame of the picture's size. */
+  sheet?: SheetBox;
+}
+
+/** Where the sheet lies in its frame, in % of the frame's width / height (for the shadow it casts while brought in). */
+export interface SheetBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 /** What a picture shows, known before the picture comes: the meaning, then the scene as it is written. */
@@ -464,9 +472,9 @@ export class Pictures {
       if (!b) return undefined;
     }
     if (dark) {
-      const sheet = await browserSheet(b.data, b.type);
+      const sheet = await browserSheet(b.data, b.type, !!b.flat);
       if (sheet) {
-        const view = { url: URL.createObjectURL(sheet), flat: false, sheet: true };
+        const view = { url: URL.createObjectURL(sheet.blob), flat: false, sheet: sheet.box };
         this.urls.set(`dark:${key}`, view);
         return view;
       }
@@ -478,28 +486,69 @@ export class Pictures {
 }
 
 /**
- * Dark mode: the picture multiplied onto cream paper (the light theme's cream
- * side) at 80% brightness, as a JPEG; null if it can't be made. On black card
- * stock it is glued on as a cut piece of paper under a dim light: a white
- * sheet glared, and taking the white paper out (pieces lifted onto the black
- * card) lost white pieces that met the paper with no line (Dec 2026). Kept in
- * memory only.
+ * Dark mode: the picture on a sheet of cream paper (the light theme's cream
+ * side) at 80% brightness, cut out with hand-cut edges, on a transparent frame
+ * the size of the picture, as a PNG; null if it can't be made. On black card
+ * stock a white sheet glared, and taking the white paper out (pieces lifted
+ * onto the black card) lost white pieces that met the paper with no line
+ * (Dec 2026). A flattened picture's sheet is trimmed to the drawing
+ * (`sheetCrop`), which is scaled to fill the frame, with the same margin of
+ * paper all round: a tall drawing gets a tall sheet. Kept in memory only.
  */
 const SHEET = "#c8c3b6"; // #faf4e4 × 0.8
-async function browserSheet(data: ArrayBuffer, type: string): Promise<Blob | null> {
+/** The margin of paper round a trimmed drawing: 14 px on a 300 px wide card picture. */
+const SHEET_MARGIN = 14 / 300;
+/** The sheet's hand-cut outline, in shares of its width / height (as `.pic.cut img`'s clip-path). */
+const CUT: [number, number][] = [
+  [0.006, 0.018], [0.22, 0.004], [0.47, 0.014], [0.71, 0], [0.992, 0.012], [1, 0.34], [0.991, 0.68], [0.997, 0.986],
+  [0.74, 0.996], [0.51, 0.984], [0.26, 1], [0.004, 0.989], [0.012, 0.66], [0, 0.33],
+];
+async function browserSheet(data: ArrayBuffer, type: string, flat: boolean): Promise<{ blob: Blob; box: SheetBox } | null> {
   if (typeof createImageBitmap === "undefined" || typeof document === "undefined") return null;
   try {
     const bmp = await createImageBitmap(new Blob([data], { type }));
+    const W = bmp.width;
+    const H = bmp.height;
     const c = document.createElement("canvas");
-    c.width = bmp.width;
-    c.height = bmp.height;
-    const ctx = c.getContext("2d")!;
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    let crop = null;
+    if (flat) {
+      ctx.drawImage(bmp, 0, 0);
+      crop = sheetCrop(ctx.getImageData(0, 0, W, H).data, W, H);
+      ctx.clearRect(0, 0, W, H);
+    }
+    // the sheet: the drawing scaled to fill the frame less the margin, centred
+    let sx = 0;
+    let sy = 0;
+    let sw = W;
+    let sh = H;
+    let draw = () => ctx.drawImage(bmp, 0, 0);
+    if (crop) {
+      const m = W * SHEET_MARGIN;
+      const rw = crop.w + crop.left + crop.right;
+      const s = Math.min((W - 2 * m) / rw, (H - 2 * m) / crop.h);
+      sw = rw * s + 2 * m;
+      sh = crop.h * s + 2 * m;
+      sx = (W - sw) / 2;
+      sy = (H - sh) / 2;
+      const { x, y, w, h, left } = crop;
+      draw = () => ctx.drawImage(bmp, x, y, w, h, sx + m + left * s, sy + m, w * s, h * s);
+    }
+    ctx.beginPath();
+    for (const [px, py] of CUT) ctx.lineTo(sx + px * sw, sy + py * sh);
+    ctx.closePath();
+    ctx.clip();
     ctx.fillStyle = SHEET;
-    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillRect(sx, sy, sw, sh);
     ctx.globalCompositeOperation = "multiply";
-    ctx.drawImage(bmp, 0, 0);
+    draw();
     bmp.close();
-    return await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+    if (!blob) return null;
+    const pct = (v: number, of: number) => Math.round((v / of) * 1000) / 10;
+    return { blob, box: { left: pct(sx, W), top: pct(sy, H), right: pct(W - sx - sw, W), bottom: pct(H - sy - sh, H) } };
   } catch {
     return null;
   }
