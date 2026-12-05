@@ -40,7 +40,7 @@ const SENSE_LETTER_MS = 70;
  */
 async function bringIn(layer: HTMLElement, pic: HTMLElement, box: DOMRect): Promise<void> {
   // A sheet casts a sheet's shadow; a picture melted into the card (study) only its own drawn ones.
-  const sheet = pic.classList.contains("cut") || pic.classList.contains("sheet");
+  const sheet = pic.classList.contains("cut") || pic.classList.contains("on-sheet");
   const shadow = (cls: string) => {
     const el = document.createElement("div");
     if (!sheet) return el;

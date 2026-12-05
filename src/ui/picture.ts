@@ -26,7 +26,7 @@ export function cutout(key: string, tilt: "l" | "r" = "l", paper = false): HTMLE
 /** How a picture lies on the card: a cut-out sheet (dark mode), melted into the card, or a cut piece of its own paper. */
 function dress(el: HTMLElement, v: PictureView, paper: boolean): void {
   if (v.sheet) {
-    el.classList.add("sheet");
+    el.classList.add("on-sheet");
     // where the sheet lies in its transparent frame, for the shadow it casts while brought in (sketch.ts)
     for (const [k, n] of Object.entries(v.sheet)) el.style.setProperty(`--sheet-${k}`, `${n}%`);
   } else el.classList.add(v.flat && !paper ? "flat" : "cut");
