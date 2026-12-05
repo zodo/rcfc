@@ -184,7 +184,7 @@ describe("sticker piles", () => {
     expect(s.moreCount()).toBe(0);
   });
 
-  it("hardest first, a side never seen the hardest; the next day every word again", async () => {
+  it("hard and easy in turns, a side never seen as hard as such first answers go; the next day every word again", async () => {
     const clock = new Clock();
     const d = await Device.open(clock);
     const w = await words(d, 3);
@@ -193,12 +193,30 @@ describe("sticker piles", () => {
     expect(await run(es, 2)).toEqual(["palabra 0", "palabra 1"]);
     const s = await sticker(d, "kitchen", w.es);
     await s.start();
-    expect(await run(s)).toEqual(["palabra 2", "palabra 0'", "palabra 1'", "palabra 2'", "palabra 0", "palabra 1"]);
+    expect(await run(s)).toEqual(["palabra 0'", "palabra 1'", "palabra 2", "palabra 0", "palabra 2'", "palabra 1"]);
     expect(s.next()).toBeNull();
     clock.advance(DAY);
     const next = await sticker(d, "kitchen", []);
     await next.start();
     expect(await run(next)).toHaveLength(6);
+  });
+
+  it("a card back under the pile comes up again among the untouched words once it's off the screen", async () => {
+    const d = await Device.open();
+    const w = await words(d, 6);
+    const s = await sticker(d, "kitchen", w.es);
+    await s.start();
+    const order = await run(s);
+    expect(order.slice(0, 4)).toEqual(["palabra 0", "palabra 1", "palabra 0'", "palabra 1'"]);
+    expect(order).toHaveLength(12);
+    // A miss comes back before the last untouched word.
+    const d2 = await Device.open();
+    const w2 = await words(d2, 6);
+    const s2 = await sticker(d2, "kitchen", w2.es);
+    await s2.start();
+    let missed = false;
+    const order2 = await run(s2, 200, (name) => (name === "palabra 0" && !missed ? ((missed = true), 1) : 3));
+    expect(order2.indexOf("palabra 0", 1)).toBeLessThan(order2.indexOf("palabra 5"));
   });
 
   it("today's cards gathered up again leave the crosswise ones as they are answered", async () => {

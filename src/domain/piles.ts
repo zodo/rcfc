@@ -21,6 +21,12 @@
 //    model, which already raises it after one side is answered; a side never
 //    seen waits for a day its other side wasn't answered. A sticker's pile is
 //    every word, both sides: Got it on one side turns the card over under it.
+//    Its order is the same hard-and-easy turns, over every card it holds: the
+//    untouched words and the cards under it alike (one back under the pile can
+//    come up again once it's off the screen); a side never seen counts as hard
+//    as such first answers usually go (`firstTrySuccess`).
+//    (Dec 2026, scripts/sim-sticker.ts: hardest first opened with runs of
+//    misses; new words first met a fresh batch all at once.)
 //
 // Everything here is derived from the log, so it syncs. Pure: a function of
 // the folded collection, predictions and a clock.
@@ -106,6 +112,51 @@ export function usualSuccess(col: Collection, clock: DayClock): number {
   return value;
 }
 
+const firstCache = new WeakMap<Collection, { reviews: number; day: number; value: FirstTries }>();
+export interface FirstTries {
+  /** A new word's first side. */
+  word: number;
+  /** A side never seen of a word whose other side was. */
+  side: number;
+}
+
+/**
+ * How often a card's first answer from a pile went right over the last 30
+ * days: a new word's, and a side never seen of a word already seen; as if 20
+ * more had gone at the user's usual success. The model has nothing to go on
+ * for a card never seen, so a sticker's pile weighs those with these.
+ */
+export function firstTrySuccess(col: Collection, clock: DayClock): FirstTries {
+  const day = today(clock);
+  const hit = firstCache.get(col);
+  if (hit && hit.reviews === col.reviews.length && hit.day === day) return hit.value;
+  const usual = usualSuccess(col, clock);
+  const n = { word: 0, side: 0 };
+  const ok = { word: 0, side: 0 };
+  for (let i = col.reviews.length - 1; i >= 0; i--) {
+    const r = col.reviews[i];
+    const { card_id: id, tz_offset_min: tz, pile } = r.payload;
+    const d = studyDay(r.ts, tz, clock.rolloverHour);
+    if (d < day - USUAL_DAYS - 1) break;
+    if (d < day - USUAL_DAYS || !pile || col.cards.get(id)?.first_review_ts !== r.ts) continue;
+    const kind = firstSeenBefore(col, id, r.ts) ? "side" : "word";
+    n[kind]++;
+    if (r.payload.rating >= 2) ok[kind]++;
+  }
+  const value = { word: (ok.word + 20 * usual) / (n.word + 20), side: (ok.side + 20 * usual) / (n.side + 20) };
+  firstCache.set(col, { reviews: col.reviews.length, day, value });
+  return value;
+}
+
+/** Whether another side of the card's word was answered before `ts`. */
+function firstSeenBefore(col: Collection, id: EntityId, ts: number): boolean {
+  for (const o of col.cardsByNote.get(col.cards.get(id)?.note_id ?? -1) ?? []) {
+    const f = col.cards.get(o)?.first_review_ts;
+    if (o !== id && f !== undefined && f < ts) return true;
+  }
+  return false;
+}
+
 export interface PileInput {
   col: Collection;
   pile: string;
@@ -121,11 +172,12 @@ export interface PileInput {
   /** Piles whose new words don't count toward the limit (sticker piles the user asked for more today). */
   notCounted?: ReadonlySet<string>;
   /**
-   * A sticker's pile: every word, one card each, both sides. Words not touched
-   * today on top, hardest first, the harder side up (a side never seen is the
-   * hardest); a card answered turns over under the pile (Got it, its other
-   * side still to go) or goes under as it lies (Again), until both sides were
-   * got right from this pile today. No size, nothing carried to the next day.
+   * A sticker's pile: every word, one card each, both sides. A word not
+   * touched today lies its harder side up (a side never seen is the hardest);
+   * a card answered turns over under the pile (Got it, its other side still to
+   * go) or goes under as it lies (Again), until both sides were got right from
+   * this pile today. Drawn hard and easy in turns, from every card it holds.
+   * No size, nothing carried to the next day.
    */
   wide?: boolean;
   /** Words on top of another pile: not drawn here unless nothing else is left. */
@@ -153,8 +205,10 @@ export class PileView {
   private readonly firstToday = { due: 0, p: 0, fresh: 0, seen: new Set<EntityId>() };
   /** The pile's words, without cards tucked under other piles. */
   private readonly source: readonly Card[];
-  /** Wide: today's order, one card per word left (its side up), top first. */
+  /** Wide: today's cards, one per word left (its side up). */
   private order?: Card[];
+  /** Wide: today's answers from this pile, and the P(recall)s they were drawn with. */
+  private wideDrawn = { n: 0, p: 0 };
 
   constructor(private i: PileInput) {
     const { col, pile, clock } = i;
@@ -276,17 +330,22 @@ export class PileView {
     return mixed.slice(0, Math.max(0, newLimit(lang) - used.words - used.second));
   }
 
-  /** Wide: the pile today, one card per word not got right both ways from it, top first. */
+  /** Wide: the pile today, one card per word not got right both ways from it. */
   private wideOrder(): Card[] {
     if (this.order) return this.order;
     const { col, pile, clock, preds } = this.i;
-    // The last answer from this pile today, per card.
+    // The last answer from this pile today, per card; and how hard each answer was meant to be.
     const last = new Map<EntityId, number>();
+    const first = firstTrySuccess(col, clock);
     for (let k = col.reviews.length - 1; k >= 0; k--) {
       const r = col.reviews[k];
       if (this.dayOf(r.ts) < this.today - 1) break;
       if (r.payload.pile !== pile || studyDay(r.ts, r.payload.tz_offset_min, clock.rolloverHour) !== this.today) continue;
       if (!last.has(r.payload.card_id)) last.set(r.payload.card_id, r.ts);
+      const id = r.payload.card_id;
+      const once = col.cards.get(id)?.first_review_ts === r.ts;
+      this.wideDrawn.n++;
+      this.wideDrawn.p += r.payload.p ?? (once ? first[firstSeenBefore(col, id, r.ts) ? "side" : "word"] : r.payload.rating >= 2 ? 1 : 0);
     }
     const byNote = new Map<EntityId, Card[]>();
     for (const c of this.source) byNote.set(c.note_id, [...(byNote.get(c.note_id) ?? []), c]);
@@ -313,17 +372,41 @@ export class PileView {
     return this.order;
   }
 
-  /** Wide: the next card under the visible ones; words on top of other piles only when nothing else is left. */
+  /**
+   * Wide: the next card under the visible ones, from every card the pile holds
+   * (untouched words, and cards under it once off the screen): the hardest
+   * when the pile can carry it, today's answers from it and the cards on
+   * screen averaging the user's usual first-try success, else the easiest.
+   * Words on top of other piles only when nothing else is left.
+   */
   private wideNext(visible: readonly EntityId[], face?: Lie): Draw | null {
-    const notes = new Set(visible.map((id) => this.i.col.cards.get(id)?.note_id));
-    const cards = this.wideOrder().filter((c) => !notes.has(c.note_id));
-    const avoid = this.i.avoid;
-    const c =
-      (face && cards.find((c) => liesAs(c.template) === face && !avoid?.has(c.note_id))) ??
-      cards.find((c) => !avoid?.has(c.note_id)) ??
-      (face && cards.find((c) => liesAs(c.template) === face)) ??
-      cards[0];
-    return c ? this.draw(c.id, c.reviews > 0 ? "due" : "new") : null;
+    const { col, avoid } = this.i;
+    const onScreen = visible.map((id) => col.cards.get(id)).filter((c): c is Card => !!c);
+    const notes = new Set(onScreen.map((c) => c.note_id));
+    const order = this.wideOrder();
+    const cards = order.filter((c) => !notes.has(c.note_id));
+    if (!cards.length) return null;
+    const free = (c: Card) => !avoid?.has(c.note_id);
+    const lies = (c: Card) => !face || liesAs(c.template) === face;
+    const pool = [(c: Card) => free(c) && lies(c), free, lies].map((f) => cards.filter(f)).find((l) => l.length) ?? cards;
+    const p = new Map(pool.map((c) => [c.id, this.wideP(c)]));
+    // Ties: white side first, then the pile's order.
+    const rank = (a: Card, b: Card) => (a.template === "forward" ? 0 : 1) - (b.template === "forward" ? 0 : 1) || order.indexOf(a) - order.indexOf(b);
+    const hardest = [...pool].sort((a, b) => p.get(a.id)! - p.get(b.id)! || rank(a, b))[0];
+    const easiest = [...pool].sort((a, b) => p.get(b.id)! - p.get(a.id)! || rank(a, b))[0];
+    const n = this.wideDrawn.n + onScreen.length;
+    const sum = this.wideDrawn.p + onScreen.reduce((a, c) => a + this.wideP(c), 0);
+    const c = (sum + p.get(hardest.id)!) / (n + 1) >= usualSuccess(col, this.i.clock) ? hardest : easiest;
+    return this.draw(c.id, c.reviews > 0 ? "due" : "new");
+  }
+
+  /** Wide: the P(recall) a card is drawn with: the model's, else (a side never seen) how such first answers usually go. */
+  private wideP(c: Card): number {
+    const { col, clock, preds } = this.i;
+    if (c.reviews > 0) return preds.get(c.id) ?? usualSuccess(col, clock);
+    const first = firstTrySuccess(col, clock);
+    const seen = (col.cardsByNote.get(c.note_id) ?? []).some((id) => id !== c.id && (col.cards.get(id)?.reviews ?? 0) > 0);
+    return seen ? first.side : first.word;
   }
 
   /** Due cards that could be drawn now. */
