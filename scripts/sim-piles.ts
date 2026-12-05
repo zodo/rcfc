@@ -30,9 +30,13 @@ const only = opt("--rules")?.split(",");
 /** Reviewed cards a day, the same for every rule (else each rule takes as many as today's rule would). */
 const sizeArg = opt("--size");
 /** none: no words added; steady: 3 a day; burst: 60 on the first day, gone through once in a sticker pile that evening. */
+const TRACE = args.includes("--trace");
+/** Start from the log as it was then (e.g. the morning after a batch), and the sticker whose words to follow in the trace. */
+const atArg = opt("--at");
+const batchName = opt("--batch");
 const SCENARIO = (opt("--scenario") ?? "none") as "none" | "steady" | "burst";
 const SIZE = sizeArg === undefined ? undefined : Number(sizeArg);
-const file = args[0];
+const file = args.find((a) => !a.startsWith("--"));
 
 async function loadEvents(): Promise<AppEvent[]> {
   if (file) {
@@ -64,9 +68,9 @@ initSync({ module: readFileSync(`${root}src/rwkv/pkg/rcfc_rwkv_bg.wasm`) });
 const weights = new Uint8Array(readFileSync(`${root}rwkv/models/RWKV_trained_on_101_4999.safetensors`));
 
 const events = await loadEvents();
-const startAt = Date.now();
+const startAt = atArg ? Date.parse(atArg) : Date.now();
 const { store } = await Store.open({ engine: new FakeEngine(), dbName: "sim", dexie: { indexedDB: new IDBFactory(), IDBKeyRange }, now: () => startAt });
-await store.ingest(events);
+await store.ingest(events.filter((e) => e.ts <= startAt));
 const { col } = store;
 const { tzOffsetMin: tz, rolloverHour: roll } = store.clock();
 const cards = col.liveCards();
@@ -96,6 +100,9 @@ function addedWords(n: number, from: number): EntityId[] {
   return ids;
 }
 const BURST = SCENARIO === "burst" ? addedWords(60, 0) : [];
+const batchLabel = batchName === undefined ? undefined : col.liveLabels().find((l) => l.name === batchName);
+if (batchName !== undefined && !batchLabel) throw new Error(`no sticker "${batchName}"`);
+const FOLLOW = new Set(batchLabel ? col.labelNotes(batchLabel.id).flatMap((n) => col.cardsByNote.get(n.id) ?? []) : BURST);
 const STEADY = Array.from({ length: DAYS }, (_, day) => (SCENARIO === "steady" ? addedWords(3, 1000 + 3 * day) : []));
 const H = 3_600_000;
 const D = 24 * H;
@@ -245,11 +252,13 @@ rules.usual = (d) => {
   const taken = new Set<EntityId>();
   const p = (id: EntityId) => d.pEnd.get(id)!;
   const due = oneSide(d.reviewed.filter((id) => p(id) < TARGET).sort((a, b) => p(b) - p(a)), taken);
+  // From both ends: the hardest card whenever the pile can carry it at the usual success, else the easiest.
   const pile: EntityId[] = [];
   let sum = 0;
-  for (const id of due) {
-    if (pile.length >= (SIZE ?? DUE_MAX)) break;
-    if ((sum + p(id)) / (pile.length + 1) < usual) continue;
+  let lo = due.length - 1;
+  let hi = 0;
+  while (hi <= lo && pile.length < (SIZE ?? DUE_MAX)) {
+    const id = (sum + p(due[lo])) / (pile.length + 1) >= usual ? due[lo--] : due[hi++];
     pile.push(id);
     sum += p(id);
   }
@@ -343,6 +352,7 @@ function run(rule: Rule, seed: number): Result {
     const pEnd = new Map(reviewed.map((id, i) => [id, pEndArr[i]]));
     const pile = rule({ l, at: t, end, reviewed: reviewed.filter((id) => !carried.includes(id)), fresh, pEnd });
     res.introduced += pile.filter((id) => !l.seen.has(id)).length;
+    const expected = pile.length ? l.predict(pile, t).reduce((a, b) => a + b, 0) / pile.length : 0;
     let shown = 0;
     let firstTry = 0;
     const out = session(l, rand, [...carried, ...pile.filter((id) => !carried.includes(id))], t, res, (ok) => {
@@ -353,6 +363,11 @@ function run(rule: Rule, seed: number): Result {
     res.shown += shown;
     res.firstTry += firstTry;
     res.daily.push({ shown, firstTry });
+    if (TRACE && day < 10) {
+      const nb = pile.filter((id) => FOLLOW.has(id)).length;
+      const waiting = [...FOLLOW].filter((id) => l.seen.has(id) && !pile.includes(id) && pEnd.get(id)! < TARGET).length;
+      console.log(`  day ${day + 1}: ${pile.length} cards, ${nb} from the batch, ${pile.length - nb} others; expected right on 1st try ${Math.round(100 * expected)}%; batch cards due but waiting: ${waiting}`);
+    }
     if (day === 0 && BURST.length) {
       // That evening: the new sticker's pile, every word both ways.
       pool.push(...BURST);
