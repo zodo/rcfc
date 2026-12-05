@@ -386,6 +386,8 @@ async function run(s: Browser, url: string) {
   await s.until("the page up", `!document.querySelector(".sum-view")?.getAnimations().length`);
   await s.click(".sum-back");
   await s.until("card down again, the buttons back", `!document.querySelector(".sum-view") && !document.querySelector(".controls.pocketing") && document.querySelector("button.rate")`);
+  const PROMPT = `return document.querySelector(".flashcard:not(.leaving) .face.prompt")?.textContent;`;
+  const thrownWord = await s.js<string>(PROMPT);
   await s.click("button.rate", "Got it");
   await s.until("next screen", `!document.querySelector(".flashcard:not(.leaving) .answer:not(.hidden)")`);
   log("a card lying word side up says its word; the example has its own speak button");
@@ -405,6 +407,14 @@ async function run(s: Browser, url: string) {
   await s.js(`window.__rcfcSpoken.length = 0;`);
   await s.click(".study-top .auto-read");
   await s.until("on again, the word said", `document.querySelector(".study-top .auto-read")?.getAttribute("aria-pressed") === "true" && window.__rcfcSpoken.includes("adiós")`);
+  log("a misthrown card taken back: the scrap in the top bar brings it back on top, turned over, to be thrown again");
+  await s.until("the undo scrap there", `document.querySelector(".undo-scrap:not(.off)")`);
+  await s.click(".undo-scrap");
+  await s.until("the card back on top, turned over", `document.querySelector(".flashcard:not(.leaving).turned .face.prompt")?.textContent === ${JSON.stringify(thrownWord)} && document.querySelectorAll(".flashcard").length === 1 && document.querySelector(".undo-scrap.off")`);
+  await s.until("it came in", `!document.querySelector(".flashcard").getAnimations().length`);
+  await shot(s, "study-undone");
+  await s.click("button.rate", "Got it");
+  await s.until("adiós on top again", `document.querySelector(".flashcard:not(.leaving) .face.prompt")?.textContent === "adiós" && document.querySelector(".undo-scrap:not(.off)")`);
   const answered = 1 + (await answerUntilDone(s, 10));
   if (answered < 2) throw new Error(`only ${answered} cards shown`);
   log("a finished pile draws its check in study, today's cards crosswise under it, nothing else; back to the table, its spot keeps both");
@@ -412,6 +422,12 @@ async function run(s: Browser, url: string) {
   await s.until("today's 2 crosswise, no handful, no Add words", `document.querySelector(".finish .cross-note")?.textContent === "tap for today's 2 again" && document.querySelectorAll(".crossed .cross-sheet").length === 2 && !document.querySelector(".finish .handful") && ![...document.querySelectorAll(".controls button")].some((b) => b.textContent === "Add words")`);
   await s.js(`await new Promise((r) => setTimeout(r, 1500));`); // the check draws itself in
   await shot(s, "study-done");
+  log("the last card taken back from the finish: the pile is open again with it on top, turned; thrown again, it's finished again");
+  await s.until("the undo scrap on the finish", `document.querySelector(".undo-scrap:not(.off)")`);
+  await s.click(".undo-scrap");
+  await s.until("the card back, the finish gone, one crosswise", `document.querySelector(".flashcard.turned") && !document.querySelector(".finish") && document.querySelectorAll(".crossed .cross-sheet").length === 1 && document.querySelector("button.rate")`);
+  await s.click("button.rate", "Got it");
+  await s.until("pile done again", `document.querySelector(".finish-title")?.textContent === "Done for today" && document.querySelectorAll(".crossed .cross-sheet").length === 2`);
   await s.click("button", "Back to the table");
   await s.until("spot done", `document.querySelector(".pile-count")?.textContent === "done for today" && document.querySelector(".spot.finished .checks svg") && document.querySelector(".spot.finished .spot-cross")`);
   await shot(s, "table-done");

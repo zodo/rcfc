@@ -34,6 +34,11 @@ interface OnScreen {
 }
 const shown = new Map<string, OnScreen>();
 
+/** The cards on screen as they are now, apart from what changes later. */
+function copyScreen(o: OnScreen): OnScreen {
+  return { top: o.top, under: o.under, faces: [...o.faces], again: o.again && { day: o.again.day, cards: [...o.again.cards] }, turned: null };
+}
+
 export class StudySession {
   /** The pile key: `lang:es` or `label:<id>`. */
   readonly pile: string;
@@ -47,6 +52,8 @@ export class StudySession {
   readonly sitting: EntityId[] = [];
   private recent: EntityId[] = [];
   private screen: OnScreen;
+  /** The last answer this sitting, while it can be taken back: its review, and the cards on screen just before it. */
+  private last: { review: string; card: EntityId; screen: OnScreen; first: boolean } | null = null;
 
   constructor(
     private store: Store,
@@ -251,9 +258,13 @@ export class StudySession {
 
   /** Record an answer. If this throws, nothing was saved and the card can be rated again. */
   async answer(card: Card, rating: ReviewPayload["rating"], durationMs: number): Promise<void> {
+    const screen = copyScreen(this.screen);
+    this.last = null;
     await this.store.answer(card, rating, durationMs, this.pile, card.reviews > 0 ? this.store.preds.get(card.id) : undefined);
+    const first = !this.sitting.includes(card.id);
+    this.last = { review: this.store.lastAnswer!, card: card.id, screen, first };
     this.answered++;
-    if (!this.sitting.includes(card.id)) this.sitting.push(card.id);
+    if (first) this.sitting.push(card.id);
     this.recent.push(card.id);
     if (this.recent.length > HOT) this.recent.shift();
     const replay = this.replay();
@@ -261,6 +272,30 @@ export class StudySession {
       replay.shift();
       if (rating === 1) replay.push(card.id); // under the pile
     } else if (this.screen.top?.card === card.id) this.screen.top = null;
+  }
+
+  /** Whether the last answer this sitting can be taken back. */
+  canUndo(): boolean {
+    return this.last !== null;
+  }
+
+  /**
+   * Take back the last answer (study's ↶): it is gone as if never given (the
+   * model too, src/store.ts `undoAnswer`), and the cards on screen are as they
+   * were just before it, so that card is on top again. Returns it, or null when
+   * there was nothing to take back.
+   */
+  async undo(): Promise<EntityId | null> {
+    const l = this.last;
+    if (!l) return null;
+    this.last = null;
+    if (!(await this.store.undoAnswer(l.review))) return null;
+    Object.assign(this.screen, l.screen, { turned: null });
+    this.answered--;
+    if (l.first) this.sitting.splice(this.sitting.lastIndexOf(l.card), 1);
+    const r = this.recent.lastIndexOf(l.card);
+    if (r >= 0) this.recent.splice(r, 1);
+    return l.card;
   }
 
   /** After an answer: resolves once the answered card's prediction, and its word's other side's, are fresh. */
@@ -294,6 +329,7 @@ export class StudySession {
   /** Deal "more" onto the pile: due cards past today's deal, then new words past today's limit. */
   async more(): Promise<void> {
     this.screen.again = null;
+    this.last = null;
     const { due, fresh } = this.moreParts();
     if (due + fresh > 0) await this.deal(this.view().today, due + fresh, true, false, due);
   }
@@ -323,6 +359,7 @@ export class StudySession {
 
   /** Go through these cards once more, exactly those: this sitting's, or the given ones. */
   againThese(cards: EntityId[] = this.sitting): void {
+    this.last = null;
     this.screen.again = cards.length ? { day: this.view().today, cards: [...cards] } : null;
   }
 

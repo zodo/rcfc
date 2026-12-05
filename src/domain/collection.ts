@@ -125,6 +125,8 @@ export class Collection {
   /** All reviews in replay order. */
   readonly reviews: Review[] = [];
   readonly eventIds = new Set<string>();
+  /** Reviews taken back (`review_undone`), arrived or not. */
+  private undone = new Set<string>();
   /** pile → study day → what was dealt. */
   readonly deals = new Map<string, Map<number, DayDeal>>();
   readonly labels = new Map<EntityId, Label>();
@@ -133,6 +135,11 @@ export class Collection {
   private order = 0;
   /** Last-write-wins stamps for mutable fields, key → [ts, device_id]. */
   private stamps = new Map<string, [number, string]>();
+
+  /** Whether this review was taken back (`review_undone`). */
+  isUndone(reviewId: string): boolean {
+    return this.undone.has(reviewId);
+  }
 
   /** Apply one event. Returns false if it was already applied. */
   apply(e: AppEvent): boolean {
@@ -216,6 +223,7 @@ export class Collection {
         break;
       }
       case "review": {
+        if (this.undone.has(e.event_id)) break;
         // Older pile names read as today's; the stored event is left as it is.
         if (e.payload.pile !== undefined && pileKey(e.payload.pile) !== e.payload.pile) e = { ...e, payload: { ...e.payload, pile: pileKey(e.payload.pile) } };
         // Late (out-of-order) reviews only come with sync; keep the list sorted.
@@ -223,19 +231,20 @@ export class Collection {
         while (i > 0 && eventOrder(this.reviews[i - 1], e) > 0) i--;
         this.reviews.splice(i, 0, e);
         const c = this.cards.get(e.payload.card_id);
+        if (c) countReview(c, e);
+        break;
+      }
+      case "review_undone": {
+        const id = e.payload.review_id;
+        this.undone.add(id);
+        const i = this.reviews.findIndex((r) => r.event_id === id);
+        if (i < 0) break;
+        const [r] = this.reviews.splice(i, 1);
+        const c = this.cards.get(r.payload.card_id);
         if (c) {
-          c.reviews++;
-          if (e.payload.rating === 1) c.again++;
-          if (c.first_review_ts === undefined || e.ts < c.first_review_ts) {
-            c.first_review_ts = e.ts;
-            c.first_rating = e.payload.rating;
-            c.first_pile = e.payload.pile;
-          }
-          if (c.last_review_ts === undefined || e.ts >= c.last_review_ts) {
-            c.last_review_ts = e.ts;
-            c.last_rating = e.payload.rating;
-            c.last_pile = e.payload.pile;
-          }
+          // Counted again from the card's other reviews.
+          Object.assign(c, { reviews: 0, again: 0, first_review_ts: undefined, first_rating: undefined, first_pile: undefined, last_review_ts: undefined, last_rating: undefined, last_pile: undefined });
+          for (const o of this.reviews) if (o.payload.card_id === c.id) countReview(c, o);
         }
         break;
       }
@@ -448,5 +457,21 @@ export class EventFactory {
       this.make("note_created", { note_id, deck_id, fields, lang_pair }),
       ...templates.map((template) => this.make("card_created", { card_id: newEntityId(), note_id, template })),
     ];
+  }
+}
+
+/** A review's part in its card's counts. */
+function countReview(c: Card, e: Review): void {
+  c.reviews++;
+  if (e.payload.rating === 1) c.again++;
+  if (c.first_review_ts === undefined || e.ts < c.first_review_ts) {
+    c.first_review_ts = e.ts;
+    c.first_rating = e.payload.rating;
+    c.first_pile = e.payload.pile;
+  }
+  if (c.last_review_ts === undefined || e.ts >= c.last_review_ts) {
+    c.last_review_ts = e.ts;
+    c.last_rating = e.payload.rating;
+    c.last_pile = e.payload.pile;
   }
 }

@@ -11,6 +11,8 @@ const locale: Locale = {
     Install: "Installieren",
     "Tap Share, then “Add to Home Screen”. Safari may delete data of websites you don't open for a while; installed apps keep it.":
       "Tippe auf „Teilen“, dann auf „Zum Home-Bildschirm“. Safari kann Daten von Websites löschen, die du länger nicht öffnest; installierte Apps behalten sie.",
+    "Take back the last card": "Die letzte Karte zurücknehmen",
+    "Could not take it back: {error}": "Konnte nicht zurücknehmen: {error}",
     "Read words aloud by themselves": "Wörter von selbst vorlesen",
     shh: "psst",
     "Cards read aloud by themselves": "Karten lesen sich selbst vor",

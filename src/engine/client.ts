@@ -48,6 +48,9 @@ export class Engine {
   process(rows: Float64Array, lastReviewId: string) {
     return this.call<Float64Array>({ op: "process", rows, lastReviewId });
   }
+  undo(lastReviewId: string | null) {
+    return this.call<boolean>({ op: "undo", lastReviewId });
+  }
   predict(rows: Float64Array) {
     return this.call<Float64Array>({ op: "predict", rows });
   }

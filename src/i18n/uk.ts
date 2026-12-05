@@ -15,6 +15,8 @@ const locale: Locale = {
     Install: "Встановити",
     "Tap Share, then “Add to Home Screen”. Safari may delete data of websites you don't open for a while; installed apps keep it.":
       "Натисніть «Поділитися», потім «На початковий екран». Safari може видалити дані сайтів, які ви давно не відкривали; у встановлених застосунків вони залишаються.",
+    "Take back the last card": "Повернути останню картку",
+    "Could not take it back: {error}": "Не вдалося повернути: {error}",
     "Read words aloud by themselves": "Читати слова вголос самі",
     shh: "тсс",
     "Cards read aloud by themselves": "Картки читаються вголос самі",

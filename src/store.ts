@@ -5,7 +5,7 @@
 import type { Summary } from "./domain/summary";
 import Dexie, { type DexieOptions, type Table } from "dexie";
 import { Collection, EventFactory, eventOrder, type Card, type Preset } from "./domain/collection";
-import type { AppEvent, LabelColored, LabelCreated, LabelDeleted, LabelRenamed, NoteDeleted, NoteEdited, NoteLangChanged, NoteRestored, NotesLabeled, Review, ReviewPayload } from "./domain/events";
+import type { AppEvent, LabelColored, LabelCreated, LabelDeleted, LabelRenamed, NoteDeleted, NoteEdited, NoteLangChanged, NoteRestored, NotesLabeled, Review, ReviewPayload, ReviewUndone } from "./domain/events";
 import { freshColor, labelIdFor, labelName } from "./domain/labels";
 import type { EntityId } from "./domain/ids";
 import { importEvents, mergeEdits, mergeOf, type ExistingRow, type ReadyRow, type WordChange } from "./import/anything";
@@ -114,6 +114,8 @@ export class Store {
   onLocalWrite: () => void = () => {};
   /** In-memory RWKV state is behind the log until the app reloads. */
   stale = false;
+  /** event_id of the last answer recorded here (`answer`), for taking it back. */
+  lastAnswer: string | null = null;
 
   private constructor(
     private db: AppDb,
@@ -224,11 +226,37 @@ export class Store {
     });
     await this.db.events.add(ev);
     this.col.apply(ev);
+    this.lastAnswer = ev.event_id;
     this.onLocalWrite();
     const row = this.rows.push(ev, this.rolloverOf(ev.payload));
     const [p] = await this.engine.process(Float64Array.from(row), ev.event_id);
     await this.rekey();
     return p;
+  }
+
+  /**
+   * Take back an answer just given (study's ↶): `review_undone` drops it from
+   * the fold, and the model goes back to how it stood before it (the engine
+   * kept the states that answer changed: rwkv/engine `undo`). Something fed to
+   * the model since (a sync) means it can't: then it replays when convenient
+   * (`stale`). False when there is no such answer.
+   */
+  async undoAnswer(reviewId: string): Promise<boolean> {
+    const r = this.col.reviews.find((x) => x.event_id === reviewId);
+    if (!r) return false;
+    const ev = this.factory.make<ReviewUndone>("review_undone", { review_id: reviewId });
+    await this.db.events.add(ev);
+    this.col.apply(ev);
+    this.onLocalWrite();
+    const before = this.col.reviews[this.col.reviews.length - 1]?.event_id ?? null;
+    const back = this.rows.undo(reviewId) && !this.stale && (await this.engine.undo(before));
+    if (!back) this.stale = true;
+    const card = r.payload.card_id;
+    this.preds.delete(card);
+    this.predAt.delete(card);
+    const word = (this.col.cardsByNote.get(r.payload.note_id) ?? []).map((id) => this.col.cards.get(id)).filter((c): c is Card => !!c);
+    await this.predict(word);
+    return true;
   }
 
   /**
@@ -556,8 +584,12 @@ export class Store {
     if (!fresh.length) return { added: 0, replay: this.stale };
     await this.db.events.bulkAdd(fresh.map((e) => ({ ...e, remote: 1 as const })));
     // Decide and apply synchronously, so a local answer cannot slip in between.
-    let replay = needsReplay(this.col.reviews[this.col.reviews.length - 1], fresh);
-    const reviews = fresh.filter((e): e is Review => e.type === "review").sort(eventOrder);
+    // A review taken back (here, or in this same batch) never reaches the model.
+    const undone = new Set(fresh.flatMap((e) => (e.type === "review_undone" ? [e.payload.review_id] : [])));
+    const live = fresh.filter((e) => e.type !== "review" || !(undone.has(e.event_id) || this.col.isUndone(e.event_id)));
+    // One the model has already seen, taken back on another device: only a replay drops it.
+    let replay = needsReplay(this.col.reviews[this.col.reviews.length - 1], live) || this.col.reviews.some((r) => undone.has(r.event_id));
+    const reviews = live.filter((e): e is Review => e.type === "review").sort(eventOrder);
     // Rows already processed used these rollover hours; a change re-derives them all.
     const used = new Set(this.col.reviews.map((r) => r.payload.preset_id));
     const hours = new Map([...used].map((id) => [id, this.col.presets.get(id)?.day_rollover_hour]));

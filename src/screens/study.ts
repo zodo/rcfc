@@ -108,6 +108,9 @@ function shareText(note: Note): string {
     .join("\n");
 }
 
+/** The undo scrap's arrow, drawn in pencil: back round to the left. */
+const ICON_UNDO = '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M9.6 9.4 C13.4 6.1 20.6 5.6 23.9 10.2 C26.6 14.1 24.3 19.3 18.2 19.6" /><path d="M8.9 4.3 L9.4 9.8 L14.8 9.1" /></svg>';
+
 const ICON_CLOSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 /** Study a pile: a sticker's (`label:7`), or a language's ("es"; default: the last one studied). */
@@ -214,12 +217,20 @@ class Table {
   private shown = false;
   /** Says the top card's word if its word side is up (when reading by itself is switched on). */
   private sayUp: (() => void) | null = null;
+  /** Takes back the last answer (StudySession.undo): there while there is one. */
+  private readonly undoBtn: HTMLElement;
+  /** How the last answered card left: which way, and the time looked at before. */
+  private lastThrow: { dir: Dir; spentMs: number } | null = null;
+  /** The next card's spot under the top one appears at once (an undone card came back over it). */
+  private instant?: number;
 
   constructor(private s: StudySession) {
     const close = h("button", { class: "icon", "aria-label": t("Close"), onclick: () => go.home() });
     close.innerHTML = ICON_CLOSE;
     this.status = h("span", { class: "small" });
     this.recall = h("span", { class: "small recall" });
+    this.undoBtn = h("button", { class: "undo-scrap off", type: "button", "aria-label": t("Take back the last card"), title: t("Take back the last card"), tabindex: "-1", onclick: () => void this.undo() });
+    this.undoBtn.innerHTML = ICON_UNDO;
     this.pile = h("div", { class: "pile" }, this.pileShadow);
     this.crossed = new Crossed(this.pile, this.seed);
     this.pile.prepend(this.crossed.el);
@@ -228,7 +239,7 @@ class Table {
       "section",
       { class: "study" },
       h("div", { class: "glow", "data-light": "-3" }),
-      h("div", { class: "study-top" }, close, this.status, h("div", { class: "study-top-end" }, this.recall, autoReadScrap((on) => on && this.sayUp?.()))),
+      h("div", { class: "study-top" }, close, this.status, h("div", { class: "study-top-end" }, this.recall, this.undoBtn, autoReadScrap((on) => on && this.sayUp?.()))),
       this.pile,
       this.controls,
     );
@@ -238,6 +249,68 @@ class Table {
 
   /** Today's cards have been laid crosswise under the pile. */
   private laid = false;
+
+  /** The undo scrap there or not: laid down on the table when it comes. */
+  private showUndo(on: boolean): void {
+    const b = this.undoBtn;
+    if (on === !b.classList.contains("off")) return;
+    b.classList.toggle("off", !on);
+    b.tabIndex = on ? 0 : -1;
+    if (on && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      b.animate([{ opacity: 0, translate: "0 -6px", rotate: "-9deg" }, { opacity: 1, translate: "0 0", rotate: "0deg" }], { duration: 220, easing: "cubic-bezier(.2,.8,.3,1.1)" });
+  }
+
+  private undoing = false;
+
+  /**
+   * The last answer taken back (a misthrown card): it is gone as if never
+   * given, and the card comes back in on top from where it left, turned over as
+   * it was, to be thrown again. The card on top goes back under it, where it
+   * lay; a finished pile is open again.
+   */
+  private async undo(): Promise<void> {
+    // Only while the scrap is there: from a throw until the next card is down, that answer is still being saved.
+    if (this.undoing || this.dealing || this.undoBtn.classList.contains("off") || !this.s.canUndo()) return;
+    const thrown = this.lastThrow;
+    this.undoing = true;
+    haptic("tap");
+    this.undoBtn.classList.add("turning"); // turned over as it goes
+    let id: EntityId | null;
+    try {
+      id = await this.s.undo();
+    } catch (e) {
+      toast(t("Could not take it back: {error}", { error: errorText(e) }));
+      return;
+    } finally {
+      this.undoing = false;
+      this.undoBtn.classList.remove("turning");
+    }
+    if (id === null || !this.el.isConnected) return;
+    this.lastThrow = null;
+    setKeys(null);
+    for (const el of this.pile.querySelectorAll(".flashcard")) el.remove(); // the top card is back under it, a thrown one still flying is gone
+    const finished = this.pile.querySelector(".finish");
+    if (finished) {
+      finished.remove();
+      this.dropCode();
+      this.crossed.show(this.crossCards());
+      this.shown = false; // the pile comes whole
+    } else if (this.s.crossed().length < this.crossed.size) this.crossed.takeBack(thrown?.dir === 2 ? "top" : "right");
+    // The cards under it drop one spot: only the colours of the deeper ones show, the new one under the top shows its face.
+    for (const sheet of this.pile.querySelectorAll(".under > .sheet")) sheet.replaceChildren();
+    this.peekId = null;
+    this.n = Math.max(-1, this.n - 2);
+    this.instant = this.n + 2;
+    this.s.keepTurned(id, thrown?.spentMs ?? 0);
+    this.next();
+    const el = this.pile.querySelector<HTMLElement>(".flashcard");
+    if (!el || !thrown || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // In from where it left: the side it was thrown or tucked to, or the top.
+    const box = this.pile.getBoundingClientRect();
+    const from = thrown.dir === 2 ? `${(box.width * 0.1).toFixed(0)}px ${(-box.bottom - 40).toFixed(0)}px` : `${(thrown.dir * (innerWidth / 2 + box.width * 0.6)).toFixed(0)}px ${(-box.height * 0.04).toFixed(0)}px`;
+    el.animate([{ translate: from, rotate: `${thrown.dir === 2 ? -4 : thrown.dir * 14}deg` }, { translate: "0 0", rotate: "0deg" }], { duration: 380, easing: "cubic-bezier(.2,.85,.3,1.04)" });
+    window.setTimeout(() => haptic("thud"), 330);
+  }
 
   next(): void {
     if (!this.el.isConnected) return; // closed while an answer was saving
@@ -273,6 +346,7 @@ class Table {
     this.syncPile();
     this.status.textContent = "";
     this.recall.textContent = "";
+    this.showUndo(s.canUndo());
     const fresh = s.answered > 0; // finished just now: the check is drawn in, the cards move over
     // Today's words known now or no longer, written down for the Claude connector.
     if (fresh) void refreshStatuses(null, [...new Set(s.doneToday().map((id) => app.store.col.cards.get(id)?.note_id ?? 0))]).catch(() => {});
@@ -323,6 +397,11 @@ class Table {
     if (fresh && done) setTimeout(() => haptic("double"), CHECK_DRAWN);
     if (fresh && done && !rounds) void this.askCode();
     setKeys((e) => {
+      if (undoKey(e)) {
+        e.preventDefault();
+        void this.undo();
+        return;
+      }
       if (e.key !== "Enter" || this.codeSlip) return;
       e.preventDefault();
       go.home();
@@ -581,6 +660,7 @@ class Table {
     void app.speech.ahead([card.id, ...coming]); // their word and example, so they speak at once
     void app.summaries.ahead([card.id, ...coming]); // and their notes
     this.left = left;
+    this.showUndo(s.canUndo());
     this.status.textContent = pick.kind === "new" ? t("New word") : tn(left, "{n} left");
     this.recall.textContent = pick.p !== undefined ? `recall ${(pick.p * 100).toFixed(0)}%` : "";
     // The top card was the peeked one in most cases; otherwise it takes that spot anyway.
@@ -612,7 +692,8 @@ class Table {
     body.home = this.pose(this.n);
     Object.assign(body, body.home);
     body.render();
-    this.syncPile();
+    this.syncPile(this.instant);
+    this.instant = undefined;
     this.showPeek();
     requestAnimationFrame(() => this.crossed.settle()); // the pile's size, now its buttons are in
 
@@ -905,6 +986,7 @@ class Table {
 
     const commit = async (dir: Dir, vx: number, vy: number, thrown = false) => {
       busy = true;
+      this.showUndo(false); // the answer before this one can't be taken back now
       if (thrown) threw(NOTE[dir].name);
       setKeys(null);
       el.classList.add("leaving"); // no longer the card being studied, while it moves away
@@ -944,6 +1026,7 @@ class Table {
 
       try {
         await s.answer(card, RATING[dir], duration);
+        this.lastThrow = { dir, spentMs: duration };
       } catch (e) {
         toast(t("Could not save: {error}", { error: errorText(e) }));
         this.crossed.show(this.crossCards()); // it isn't done after all
@@ -1080,7 +1163,10 @@ class Table {
         if (e.key === "Escape") putDown();
         return;
       }
-      if ((e.key === " " || e.key === "Enter") && !(e.target instanceof HTMLButtonElement)) {
+      if (undoKey(e)) {
+        e.preventDefault();
+        void this.undo();
+      } else if ((e.key === " " || e.key === "Enter") && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (revealed) turnAgain();
         else doReveal();
@@ -1111,6 +1197,11 @@ class Table {
     }
     if (f.forward) this.sayUp(); // a card lying word side up says its word
   }
+}
+
+/** Backspace, Z or Ctrl/⌘+Z: take back the last answer. */
+function undoKey(e: KeyboardEvent): boolean {
+  return e.key === "Backspace" || e.key === "z" || e.key === "Z";
 }
 
 /** Resolves once the pictures in `el` have their image and it is decoded, or after `ms` at most. */

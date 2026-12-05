@@ -79,6 +79,12 @@ class WasmEngine implements EngineApi {
     this.last = lastReviewId;
     return p;
   }
+  async undo(lastReviewId: string | null) {
+    if (!this.rt.undo()) return false;
+    this.reviews--;
+    this.last = lastReviewId;
+    return true;
+  }
   async predict(rows: Float64Array) {
     return this.rt.predict(rows);
   }

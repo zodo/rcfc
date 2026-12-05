@@ -97,14 +97,18 @@ async function flush() {
   if (!rt || unsaved === 0) return;
   const dirty = rt.takeDirty();
   const rows: StateRow[] = [];
+  /** States an answer taken back had made: gone from the runtime, so from the checkpoint too. */
+  const gone: [number, number][] = [];
   for (let i = 0; i < dirty.length; i += 2) {
     const bytes = rt.stateBytes(dirty[i], dirty[i + 1]);
     if (bytes) rows.push({ kind: dirty[i], id: dirty[i + 1], bytes });
+    else gone.push([dirty[i], dirty[i + 1]]);
   }
   const meta: Meta = { key: "checkpoint", configKey, modelSha, reviews: rt.reviewsProcessed, lastReviewId, features: rt.featuresBytes() };
   unsaved = 0;
   await db.transaction("rw", db.meta, db.states, async () => {
     await db.states.bulkPut(rows);
+    if (gone.length) await db.states.bulkDelete(gone);
     await db.meta.put(meta);
   });
 }
@@ -146,6 +150,12 @@ async function handle(m: Request): Promise<unknown> {
       lastReviewId = m.lastReviewId;
       scheduleFlush(m.rows.length / Rwkv.rowWidth());
       return p;
+    }
+    case "undo": {
+      if (!need().undo()) return false;
+      lastReviewId = m.lastReviewId;
+      scheduleFlush(1);
+      return true;
     }
     case "predict":
       return need().predict(m.rows);

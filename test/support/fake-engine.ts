@@ -27,6 +27,8 @@ export class FakeEngine implements EngineApi {
   /** Card ids of every row applied since init/reset, in order. */
   readonly applied: number[] = [];
   resets = 0;
+  /** How things stood before the last `process` (undo); cleared by apply/reset/init. */
+  private before: State | null = null;
 
   constructor(readonly disk: Disk = {}) {}
 
@@ -46,6 +48,7 @@ export class FakeEngine implements EngineApi {
     this.resets++;
     this.disk.checkpoint = undefined;
     this.applied.length = 0;
+    this.before = null;
     this.state = { reviews: 0, lastReviewId: null, stability: new Map() };
     return null;
   }
@@ -77,14 +80,26 @@ export class FakeEngine implements EngineApi {
   }
 
   async apply(rows: Float64Array, lastReviewId: string): Promise<null> {
+    this.before = null;
     this.feed(rows, lastReviewId);
     return null;
   }
 
   async process(rows: Float64Array, lastReviewId: string): Promise<Float64Array> {
     const out: number[] = [];
-    this.feed(rows, lastReviewId, out);
+    const last = rows.length - ROW_WIDTH;
+    if (rows.length > ROW_WIDTH) this.feed(rows.slice(0, last), lastReviewId, out);
+    this.before = { ...this.state, stability: new Map(this.state.stability) };
+    this.feed(rows.slice(Math.max(0, last)), lastReviewId, out);
     return Float64Array.from(out);
+  }
+
+  async undo(lastReviewId: string | null): Promise<boolean> {
+    if (!this.before) return false;
+    this.state = { ...this.before, lastReviewId };
+    this.before = null;
+    this.applied.pop();
+    return true;
   }
 
   async predict(rows: Float64Array): Promise<Float64Array> {

@@ -23,6 +23,7 @@ const noEngine = {
   rekey: async () => null,
   apply: async () => null,
   process: async () => new Float64Array(1),
+  undo: async () => false,
   predict: async (rows: Float64Array) => new Float64Array(rows.length / 10),
   flush: async () => {},
   stats: async () => ({ memoryBytes: 0, reviewsProcessed: 0 }),

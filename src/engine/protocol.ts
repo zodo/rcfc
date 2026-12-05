@@ -18,6 +18,8 @@ export type Request =
   | { op: "apply"; rows: Float64Array; lastReviewId: string }
   /** Live answer: returns the pre-answer P per row. */
   | { op: "process"; rows: Float64Array; lastReviewId: string }
+  /** Take back the last live answer (`process`): true if it was, with the review before it now the last. */
+  | { op: "undo"; lastReviewId: string | null }
   | { op: "predict"; rows: Float64Array }
   | { op: "flush" }
   | { op: "stats" };

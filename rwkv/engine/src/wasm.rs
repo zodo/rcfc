@@ -132,6 +132,12 @@ impl Rwkv {
         self.rt.load_features(bytes).map_err(|e| JsError::new(&e))
     }
 
+    /// Take back the last answer given to `process` (its last row); false when
+    /// it can't be (nothing processed since load, or `apply` ran after it).
+    pub fn undo(&mut self) -> bool {
+        self.rt.undo()
+    }
+
     /// Forget all history (keeps the model).
     pub fn reset(&mut self) {
         self.rt.reset();

@@ -67,13 +67,16 @@ interface CardHistory {
 export class RowBuilder {
   private origin: number | null = null;
   private cards = new Map<EntityId, CardHistory>();
+  /** How the last push found things, so it can be taken back. */
+  private last: { id: string; card: EntityId; prev?: CardHistory; origin: number | null } | null = null;
 
   /** @param rolloverHour study-day boundary (from the review's preset) */
   push(r: Review, rolloverHour: number, out: number[] = []): number[] {
     const p = r.payload;
     const day = studyDay(r.ts, p.tz_offset_min, rolloverHour);
-    if (this.origin === null) this.origin = day;
     const prev = this.cards.get(p.card_id);
+    this.last = { id: r.event_id, card: p.card_id, prev, origin: this.origin };
+    if (this.origin === null) this.origin = day;
     const phase: Phase = prev?.phase ?? 0;
     out.push(
       p.card_id,
@@ -89,6 +92,17 @@ export class RowBuilder {
     );
     this.cards.set(p.card_id, { day, ts: r.ts, phase: nextPhase(phase, p.rating) });
     return out;
+  }
+
+  /** Take back the last push, if it was review `id`: as if it never came. */
+  undo(id: string): boolean {
+    const l = this.last;
+    if (l?.id !== id) return false;
+    this.last = null;
+    this.origin = l.origin;
+    if (l.prev) this.cards.set(l.card, l.prev);
+    else this.cards.delete(l.card);
+    return true;
   }
 
   predictRow(c: CardRefs, nowMs: number, tzOffsetMin: number, rolloverHour: number, out: number[] = []): number[] {

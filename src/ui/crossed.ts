@@ -104,6 +104,31 @@ export class Crossed {
     el.animate([{ transform: start }, { transform: end }], { duration: 560, easing: "cubic-bezier(.2,.9,.28,1.06)" });
   }
 
+  /** How many cards lie here. */
+  get size(): number {
+    return this.count;
+  }
+
+  /** The latest card taken back (its answer undone): it slides out the way it came in, `to` there. */
+  takeBack(to: "right" | "top"): void {
+    const el = this.el.lastElementChild as HTMLElement | null;
+    if (!el || this.count === 0) return;
+    this.count--;
+    el.remove();
+    this.faces();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const s = this.settle();
+    const box = this.pile.getBoundingClientRect();
+    const end =
+      to === "right"
+        ? `translate(${(innerWidth - box.left + box.width * 0.2).toFixed(0)}px, ${(-box.height * 0.08).toFixed(0)}px) rotate(128deg) scale(${s.toFixed(3)})`
+        : `translate(${(box.width * 0.12).toFixed(0)}px, ${(-box.bottom - box.height * 0.2).toFixed(0)}px) rotate(62deg) scale(${s.toFixed(3)})`;
+    // A copy leaves: the sheets left under the pile are already as they lie now.
+    const ghost = el.cloneNode(true) as HTMLElement;
+    this.el.append(ghost);
+    ghost.animate([{ transform: el.style.transform }, { transform: end }], { duration: 260, easing: "cubic-bezier(.5,0,.8,.5)" }).onfinish = () => ghost.remove();
+  }
+
   /** Moved to the finish: down by `dy`, to fit `s`. `instant` when the pile was already finished. */
   moveTo(dy: number, s: number, instant = false): void {
     this.at = { dy, s };

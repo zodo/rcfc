@@ -53,6 +53,15 @@ pub struct Runtime {
     states: [HashMap<i64, ModuleState>; MODULES],
     dirty: HashSet<(Kind, i64)>,
     reviews: u64,
+    /// How things stood before the last `process`, so that answer can be taken back.
+    undo: Option<Undo>,
+}
+
+/// The features and the states one live answer changed, as they were before it.
+struct Undo {
+    features: FeatureState,
+    keys: [i64; MODULES],
+    states: [Option<ModuleState>; MODULES],
 }
 
 impl Runtime {
@@ -63,6 +72,7 @@ impl Runtime {
             states: Default::default(),
             dirty: HashSet::new(),
             reviews: 0,
+            undo: None,
         })
     }
 
@@ -87,7 +97,14 @@ impl Runtime {
     /// Apply one answered review (in time order). Returns the P(recall) the model
     /// predicted just before seeing the answer.
     pub fn process(&mut self, input: &ReviewInput) -> Result<f64, String> {
+        let before = self.features.clone();
         let (query, answer, ids) = self.features.process_features(input)?;
+        let keys = Self::keys(ids);
+        self.undo = Some(Undo {
+            features: before,
+            keys,
+            states: std::array::from_fn(|m| self.states[m].get(&keys[m]).cloned()),
+        });
         let (p, _) = self.weights.forward(&query, self.current(ids));
         let (_, next) = self.weights.forward(&answer, self.current(ids));
         self.commit(ids, next);
@@ -97,6 +114,7 @@ impl Runtime {
     /// Same state change as `process`, without the pre-answer prediction
     /// (half the work; for replaying history).
     pub fn apply(&mut self, input: &ReviewInput) -> Result<(), String> {
+        self.undo = None;
         let (_, answer, ids) = self.features.process_features(input)?;
         let (_, next) = self.weights.forward(&answer, self.current(ids));
         self.commit(ids, next);
@@ -132,6 +150,26 @@ impl Runtime {
         self.reviews
     }
 
+    /// Take back the last `process` (a live answer), as if it never came: the
+    /// features and the five states it changed go back to how they were. Only
+    /// that one answer, and only if nothing was applied since; false otherwise.
+    /// A state the answer created is dropped (its checkpoint row is deleted on
+    /// the next save: `state_bytes` is None for a dirty key).
+    pub fn undo(&mut self) -> bool {
+        let Some(u) = self.undo.take() else { return false };
+        self.features = u.features;
+        for (m, s) in u.states.into_iter().enumerate() {
+            let k = u.keys[m];
+            match s {
+                Some(s) => self.states[m].insert(k, s),
+                None => self.states[m].remove(&k),
+            };
+            self.dirty.insert((Kind::from_u8(m as u8).unwrap(), k));
+        }
+        self.reviews -= 1;
+        true
+    }
+
     // ---- checkpoints ----
     //
     // A checkpoint is one features blob plus one blob per (kind, id) state.
@@ -157,6 +195,7 @@ impl Runtime {
         let s = self.weights.read_module_state(kind as usize, &mut r)?;
         r.done()?;
         self.states[kind as usize].insert(id, s);
+        self.undo = None;
         Ok(())
     }
 
@@ -181,6 +220,7 @@ impl Runtime {
         r.done()?;
         self.reviews = reviews;
         self.features = features;
+        self.undo = None;
         Ok(())
     }
 
@@ -190,6 +230,7 @@ impl Runtime {
         self.states = Default::default();
         self.dirty.clear();
         self.reviews = 0;
+        self.undo = None;
     }
 
     /// Bytes held by recurrent state (floats only; map overhead excluded).

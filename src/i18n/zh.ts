@@ -11,6 +11,8 @@ const locale: Locale = {
     Install: "安装",
     "Tap Share, then “Add to Home Screen”. Safari may delete data of websites you don't open for a while; installed apps keep it.":
       "点“分享”，再点“添加到主屏幕”。Safari 可能会删除你一段时间没打开的网站数据；安装的应用会保留。",
+    "Take back the last card": "收回上一张卡片",
+    "Could not take it back: {error}": "无法收回：{error}",
     "Read words aloud by themselves": "自动朗读单词",
     shh: "嘘",
     "Cards read aloud by themselves": "卡片会自动朗读",

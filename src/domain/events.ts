@@ -140,6 +140,15 @@ export interface ReviewPayload {
 }
 
 /**
+ * An answer taken back right after it was given (study's ↶): the review is
+ * dropped from the fold as if it never came, whichever of the two arrives first.
+ */
+export interface ReviewUndonePayload {
+  /** event_id of the review. */
+  review_id: string;
+}
+
+/**
  * Cards dealt to a pile (src/domain/piles.ts): the day's deal (`more` false)
  * or "10 more". Only the count is recorded; cards are chosen when drawn.
  */
@@ -227,6 +236,7 @@ export type NotesPrioritized = EventEnvelope<"notes_prioritized", NotesPrioritiz
 export type NotesStatus = EventEnvelope<"notes_status", NotesStatusPayload>;
 export type CardCreated = EventEnvelope<"card_created", CardCreatedPayload>;
 export type Review = EventEnvelope<"review", ReviewPayload>;
+export type ReviewUndone = EventEnvelope<"review_undone", ReviewUndonePayload>;
 export type AssetAttached = EventEnvelope<"asset_attached", AssetAttachedPayload>;
 export type PileDealt = EventEnvelope<"pile_dealt", PileDealtPayload>;
 export type LabelCreated = EventEnvelope<"label_created", LabelCreatedPayload>;
@@ -248,6 +258,7 @@ export type AppEvent =
   | NotesStatus
   | CardCreated
   | Review
+  | ReviewUndone
   | AssetAttached
   | PileDealt
   | LabelCreated

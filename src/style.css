@@ -1264,6 +1264,46 @@ header.top.sub .back svg {
 .auto-read.quiet .on {
   visibility: hidden;
 }
+/* takes back the last answer (study.ts undo): a scrap of card stock beside the speaker, an arrow
+   back round in pencil; there from a throw until the next one, turned over as it's used */
+.undo-scrap {
+  position: relative;
+  z-index: 3; /* cards lifted or thrown pass under it */
+  flex: none;
+  width: 40px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  filter: drop-shadow(0 1px 0.5px rgb(var(--shadow) / 0.35)) drop-shadow(0 2px 3px rgb(var(--shadow) / 0.2));
+  transform: rotate(3deg);
+  transition: transform 0.12s ease-in;
+}
+.undo-scrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--card);
+  background-image: var(--grain, none);
+  clip-path: var(--cut-2);
+}
+.undo-scrap svg {
+  width: 28px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.undo-scrap.off {
+  visibility: hidden; /* keeps its room: the bar doesn't shift when it comes */
+}
+.undo-scrap.turning {
+  transform: rotate(1deg) scaleX(0);
+}
 .title-row {
   display: flex;
   align-items: center;
